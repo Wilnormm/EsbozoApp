@@ -472,6 +472,18 @@ class FacturasIndexTest extends TestCase
             ->assertSet('showFormModal', false);
     }
 
+    public function test_abrir_y_cerrar_el_cotizador(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('abrirCotizador')
+            ->assertSet('showCotizadorModal', true)
+            ->call('cerrarModalCotizador')
+            ->assertSet('showCotizadorModal', false);
+    }
+
     public function test_descargar_pdf_devuelve_un_pdf_valido(): void
     {
         $user = User::factory()->create(['role' => 'admin']);

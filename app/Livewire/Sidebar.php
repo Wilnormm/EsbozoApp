@@ -38,6 +38,10 @@ class Sidebar extends Component
             // tener acceso a finanzas"), así que se agrega aquí en vez de
             // en baseItems().
             $items[] = ['label' => 'Finanzas', 'route' => 'facturas.index', 'icon' => 'invoice'];
+            // Costo de producción por empleado (brief: "esa calculadora de
+            // gastos debe ser un apartado diferente en el sidebar, así como
+            // finanzas, proyectos, etc") — admin-only, expone salarios.
+            $items[] = ['label' => 'Calculadora', 'route' => 'calculadora.index', 'icon' => 'calculator'];
             // Admin-only (brief: "solo visible para el administrador").
             $items[] = ['label' => 'Contratos', 'route' => 'contratos.index', 'icon' => 'folder'];
             $items[] = ['label' => 'Usuarios', 'route' => 'usuarios.index', 'icon' => 'user-group'];

@@ -12,12 +12,12 @@ use App\Http\Controllers\ProjectAttachmentDownloadController;
 use App\Http\Controllers\ProjectAttachmentPreviewController;
 use App\Http\Controllers\ReportesPdfController;
 use App\Livewire\Archivo\Index as ArchivoIndex;
+use App\Livewire\Calculadora\Index as CalculadoraIndex;
 use App\Livewire\Clientes\Index as ClientesIndex;
 use App\Livewire\Configuracion\Index as ConfiguracionIndex;
 use App\Livewire\Contratos\Index as ContratosIndex;
 use App\Livewire\Cuentas\Index as CuentasIndex;
 use App\Livewire\Dashboard;
-use App\Livewire\Facturas\Cotizador as FacturasCotizador;
 use App\Livewire\Facturas\Index as FacturasIndex;
 use App\Livewire\Nomina\Index as NominaIndex;
 use App\Livewire\Nomina\MisPagos as NominaMisPagos;
@@ -57,15 +57,20 @@ Route::middleware('auth')->group(function () {
     // usuarios no deben tener acceso a finanzas ni a ver las facturas
     // cobradas ni pendientes por cobrar").
     Route::get('/facturas', FacturasIndex::class)->middleware('admin')->name('facturas.index');
-    // Rutas estáticas ANTES de la wildcard {invoice}: si quedaran después,
-    // Laravel intentaría resolver "reporte"/"cotizador" como {invoice}
-    // (route model binding) y devolvería 404 antes de llegar aquí.
+    // Ruta estática ANTES de la wildcard {invoice}: si quedara después,
+    // Laravel intentaría resolver "reporte" como {invoice} (route model
+    // binding) y devolvería 404 antes de llegar aquí.
     Route::get('/facturas/reporte/pdf', FinanzasReportePdfController::class)->middleware('admin')->name('facturas.reporte.pdf');
-    Route::get('/facturas/cotizador', FacturasCotizador::class)->middleware('admin')->name('facturas.cotizador');
     Route::get('/facturas/{invoice}/pdf', InvoicePdfController::class)->middleware('admin')->name('facturas.pdf');
 
     Route::get('/reportes', ReportesIndex::class)->middleware('admin')->name('reportes.index');
     Route::get('/reportes/pdf', ReportesPdfController::class)->middleware('admin')->name('reportes.pdf');
+
+    // Calculadora de costo de producción por empleado — sección propia del
+    // sidebar (brief: "esa calculadora de gastos debe ser un apartado
+    // diferente en el sidebar, así como finanzas, proyectos, etc"),
+    // admin-only porque expone el salario de cada empleado.
+    Route::get('/calculadora', CalculadoraIndex::class)->middleware('admin')->name('calculadora.index');
 
     // Fase 6b: reemplaza el flujo estándar de Breeze (`/profile`, en inglés)
     // — ver decisión de spec en `.superpowers/sdd/phase-6b-report.md`. La

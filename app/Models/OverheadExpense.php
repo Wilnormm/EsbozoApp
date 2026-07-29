@@ -9,10 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Gastos fijos diarios de la agencia (Internet/Luz/Oficina) — alimenta el
- * Cotizador de precios (`App\Livewire\Facturas\Cotizador`). Mismo patrón que
- * `App\Models\ExchangeRate`: historial append-only, siempre se usa el más
- * reciente vía {@see latestSetting()}.
+ * Gastos fijos diarios de la agencia (Internet/Luz/Oficina) — alimenta la
+ * Calculadora de costo de producción (`App\Livewire\Calculadora\Index`).
+ * Mismo patrón que `App\Models\ExchangeRate`: historial append-only, siempre
+ * se usa el más reciente vía {@see latestSetting()}.
  */
 #[Fillable(['internet', 'luz', 'oficina', 'created_by'])]
 class OverheadExpense extends Model
@@ -54,7 +54,7 @@ class OverheadExpense extends Model
 
     /**
      * Gasto fijo total del día (Internet + Luz + Oficina) — se suma COMPLETO
-     * a la tarifa de cada empleado en el cotizador, no se reparte entre
+     * al costo de cada empleado en la calculadora, no se reparte entre
      * ellos: representa lo que le cuesta a la empresa operar ese día sin
      * importar cuántos empleados estén trabajando en él.
      */

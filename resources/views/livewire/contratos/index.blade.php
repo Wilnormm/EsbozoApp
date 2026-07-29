@@ -98,12 +98,6 @@
         <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-6">
             <form wire:submit.prevent="subirContrato" class="flex flex-col sm:flex-row sm:items-center gap-3">
                 <input type="file" wire:model="nuevoContrato" class="flex-1 text-sm text-gray-600 dark:text-gray-300 file:mr-3 file:rounded-full file:border-0 file:bg-primary-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-primary-600 dark:file:bg-primary-500/15 dark:file:text-primary-300">
-                <select wire:model="contratoClienteId" class="rounded-xl border-gray-200 text-sm focus:border-primary-400 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100">
-                    <option value="">Sin cliente</option>
-                    @foreach ($clientes as $cliente)
-                        <option value="{{ $cliente->id }}">{{ $cliente->name }}</option>
-                    @endforeach
-                </select>
                 <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
                     <x-icon name="plus" class="h-4 w-4" />
                     Subir contrato
@@ -117,9 +111,6 @@
                     <div wire:key="contrato-{{ $contrato->id }}" class="flex items-center gap-2 rounded-lg border border-gray-100 dark:border-gray-700 px-3 py-2 text-sm">
                         <x-icon name="document" class="h-4 w-4 shrink-0 text-gray-400" />
                         <span class="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-200">{{ $contrato->original_name }}</span>
-                        @if ($contrato->client)
-                            <span class="shrink-0 rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400">{{ $contrato->client->name }}</span>
-                        @endif
                         <span class="shrink-0 text-xs text-gray-400">{{ $contrato->created_at->format('d M Y') }}</span>
                         <a href="{{ route('contratos.descargar', $contrato) }}" class="shrink-0 text-gray-400 hover:text-primary-600 dark:hover:text-primary-400" aria-label="Descargar contrato">
                             <x-icon name="download" class="h-4 w-4" />

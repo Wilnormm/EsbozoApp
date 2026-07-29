@@ -115,28 +115,7 @@ class ContratosIndexTest extends TestCase
         $contract = ClientContract::where('folder_id', $folder->id)->firstOrFail();
         $this->assertSame('contrato.pdf', $contract->original_name);
         $this->assertSame($admin->id, $contract->user_id);
-        $this->assertNull($contract->client_id);
         Storage::disk('local')->assertExists($contract->path);
-    }
-
-    public function test_subir_contrato_can_optionally_tag_a_client(): void
-    {
-        Storage::fake('local');
-
-        $admin = User::factory()->admin()->create();
-        $folder = ContractFolder::factory()->create();
-        $client = Client::factory()->create();
-        $file = UploadedFile::fake()->create('contrato.pdf', 500);
-
-        Livewire::actingAs($admin)
-            ->test(Index::class)
-            ->call('abrirCarpeta', $folder->id)
-            ->set('nuevoContrato', $file)
-            ->set('contratoClienteId', (string) $client->id)
-            ->call('subirContrato');
-
-        $contract = ClientContract::where('folder_id', $folder->id)->firstOrFail();
-        $this->assertSame($client->id, $contract->client_id);
     }
 
     public function test_eliminar_contrato_removes_it_from_disk_and_db(): void

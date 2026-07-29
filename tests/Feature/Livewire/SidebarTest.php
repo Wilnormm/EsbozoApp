@@ -56,6 +56,17 @@ class SidebarTest extends TestCase
         Livewire::actingAs($user)->test(Sidebar::class)->assertDontSee('Contratos');
     }
 
+    public function test_only_admin_sees_the_calculadora_link(): void
+    {
+        // Brief: "esa calculadora de gastos debe ser un apartado diferente
+        // en el sidebar" — separado de Finanzas, admin-only (expone salarios).
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        Livewire::actingAs($admin)->test(Sidebar::class)->assertSee('Calculadora');
+        Livewire::actingAs($user)->test(Sidebar::class)->assertDontSee('Calculadora');
+    }
+
     public function test_reportes_is_no_longer_a_standalone_sidebar_item(): void
     {
         $user = User::factory()->create(['role' => 'user']);

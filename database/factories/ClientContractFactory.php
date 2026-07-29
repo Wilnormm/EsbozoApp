@@ -20,7 +20,6 @@ class ClientContractFactory extends Factory
     {
         return [
             'folder_id' => ContractFolder::factory(),
-            'client_id' => null,
             'user_id' => null,
             'original_name' => fake()->word().'.pdf',
             'path' => 'client-contracts/'.fake()->uuid().'.pdf',

@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Contratos;
 
-use App\Models\Client;
 use App\Models\ClientContract;
 use App\Models\ContractFolder;
 use Illuminate\Support\Collection;
@@ -40,8 +39,6 @@ class Index extends Component
 
     #[Validate('nullable|file|max:20480')] // 20MB
     public $nuevoContrato = null;
-
-    public string $contratoClienteId = '';
 
     public ?string $flashMessage = null;
 
@@ -92,20 +89,11 @@ class Index extends Component
     {
         $this->selectedFolderId = null;
         $this->nuevoContrato = null;
-        $this->contratoClienteId = '';
     }
 
     public function carpetaSeleccionada(): ?ContractFolder
     {
         return $this->selectedFolderId ? ContractFolder::find($this->selectedFolderId) : null;
-    }
-
-    /**
-     * @return Collection<int, Client>
-     */
-    public function clientesDisponibles(): Collection
-    {
-        return Client::query()->orderBy('name')->get(['id', 'name']);
     }
 
     public function subirContrato(): void
@@ -122,7 +110,6 @@ class Index extends Component
 
         ClientContract::create([
             'folder_id' => $carpeta->id,
-            'client_id' => $this->contratoClienteId !== '' ? $this->contratoClienteId : null,
             'user_id' => auth()->id(),
             'original_name' => $this->nuevoContrato->getClientOriginalName(),
             'path' => $path,
@@ -131,7 +118,6 @@ class Index extends Component
         ]);
 
         $this->nuevoContrato = null;
-        $this->contratoClienteId = '';
         $this->flashMessage = 'Contrato subido correctamente.';
     }
 
@@ -170,8 +156,7 @@ class Index extends Component
         return view('livewire.contratos.index', [
             'carpetas' => $this->carpetas(),
             'carpeta' => $carpeta,
-            'contratos' => $carpeta?->contracts()->with('client')->get() ?? collect(),
-            'clientes' => $this->clientesDisponibles(),
+            'contratos' => $carpeta?->contracts()->get() ?? collect(),
         ]);
     }
 }

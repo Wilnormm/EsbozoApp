@@ -12,11 +12,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Contrato dentro de una carpeta creada a mano por el admin (brief: "sección
  * de contratos de clientes... el mismo administrador debe tener la opción de
  * agregar carpeta" — ver docblock de `create_contract_folders_table`).
- * `client_id` es opcional, solo de referencia (ya no es la carpeta).
- * Admin-only en toda la superficie (Livewire + descarga), mismo patrón de
- * disco `local` que `App\Models\ProjectAttachment`.
+ * Ya no tiene `client_id` propio (brief: "eliminar selector de clientes...
+ * es redundante tener un selector de clientes cuando la carpeta ya tiene el
+ * nombre del cliente") — la carpeta (`ContractFolder`) identifica al
+ * cliente. Admin-only en toda la superficie (Livewire + descarga), mismo
+ * patrón de disco `local` que `App\Models\ProjectAttachment`.
  */
-#[Fillable(['folder_id', 'client_id', 'user_id', 'original_name', 'path', 'mime_type', 'size'])]
+#[Fillable(['folder_id', 'user_id', 'original_name', 'path', 'mime_type', 'size'])]
 class ClientContract extends Model
 {
     /** @use HasFactory<ClientContractFactory> */
@@ -28,14 +30,6 @@ class ClientContract extends Model
     public function folder(): BelongsTo
     {
         return $this->belongsTo(ContractFolder::class, 'folder_id');
-    }
-
-    /**
-     * @return BelongsTo<Client, $this>
-     */
-    public function client(): BelongsTo
-    {
-        return $this->belongsTo(Client::class);
     }
 
     /**

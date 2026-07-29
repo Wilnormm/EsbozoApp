@@ -135,6 +135,16 @@ class Index extends Component
 
     public int $formNonce = 0;
 
+    /**
+     * Cotizador de precios (brief: "el cotizador debe ser un forms al lado
+     * del botón de crear nueva factura") — no edita nada existente, cada
+     * apertura es una cotización nueva en blanco (por eso no hay
+     * "editingCotizadorId", a diferencia de `editingInvoiceId`).
+     */
+    public bool $showCotizadorModal = false;
+
+    public int $cotizadorModalNonce = 0;
+
     public bool $showDeleteModal = false;
 
     public ?int $deletingInvoiceId = null;
@@ -366,6 +376,18 @@ class Index extends Component
         $this->editingInvoiceId = null;
         $this->formNonce++;
         $this->showFormModal = true;
+    }
+
+    public function abrirCotizador(): void
+    {
+        $this->cotizadorModalNonce++;
+        $this->showCotizadorModal = true;
+    }
+
+    #[On('cerrar-modal-cotizador')]
+    public function cerrarModalCotizador(): void
+    {
+        $this->showCotizadorModal = false;
     }
 
     public function editar(int $invoiceId): void
