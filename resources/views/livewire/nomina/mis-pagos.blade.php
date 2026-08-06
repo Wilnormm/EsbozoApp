@@ -1,7 +1,5 @@
-<x-slot name="title">Mis pagos</x-slot>
-<x-slot name="subtitle">Historial de tus pagos de nómina</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Mis pagos" subtitle="Historial de tus pagos de nómina" />
     <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-100 dark:border-gray-700">
             <h2 class="text-base font-bold text-gray-900 dark:text-gray-100">Historial de pagos</h2>

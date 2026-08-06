@@ -5,31 +5,31 @@
 
     ⚠️ Footgun heredado de Fase 4a: TODO el contenido reactivo (buscador,
     modal de crear/editar cuenta, modal de confirmar eliminación) debe vivir
-    DENTRO del único <div> raíz de más abajo — nunca en las <x-slot> que se
-    reenvían a <x-app-header> (fuera del wire:id) ni como hermano tras el
+    DENTRO del único <div> raíz de más abajo — nunca como hermano tras el
     </div> de cierre (se renderiza en el HTML crudo pero el morph real nunca
     lo aplica). Ver comentario extenso en clientes/index.blade.php.
 --}}
-<x-slot name="title">Cuentas</x-slot>
-<x-slot name="subtitle">Crear nuevas cuentas</x-slot>
-
 <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar cuenta..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500/30"
-            >
-        </div>
+    <x-page-header title="Cuentas" subtitle="Crear nuevas cuentas">
+        <x-slot name="search">
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    wire:model.live.debounce.400ms="search"
+                    placeholder="Buscar cuenta..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500/30"
+                >
+            </div>
+        </x-slot>
 
-        <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
-            <x-icon name="plus" class="h-4 w-4" />
-            Cuenta
-        </button>
-    </div>
+        <x-slot name="actions">
+            <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
+                <x-icon name="plus" class="h-4 w-4" />
+                Cuenta
+            </button>
+        </x-slot>
+    </x-page-header>
 
     @if ($flashMessage)
         <div

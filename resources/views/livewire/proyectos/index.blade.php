@@ -8,10 +8,9 @@
     original) — Livewire full-page solo rastrea (wire:id) el HTML que ESTA
     vista devuelve directamente, no el layout completo:
 
-    1. Cualquier <x-slot name="search">/<x-slot name="actions"> vive FUERA
-       del wire:id (terminan dentro de <x-app-header>). Por eso el buscador y
-       "Añadir Nuevo Proyecto" están DENTRO del <div> raíz de abajo, no en
-       esas slots.
+    1. El buscador y "Proyecto" van dentro de <x-page-header> (que vive
+       DENTRO del <div> raíz de abajo, no en layouts/app.blade.php) — ver
+       footgun documentado en resources/views/components/page-header.blade.php.
     2. Los bloques @if de los modales (ProyectoModal y el de confirmar
        eliminación) deben vivir DENTRO del único <div> raíz — como hermanos
        después de su </div> de cierre se renderizan en el HTML crudo pero
@@ -21,22 +20,21 @@
     su vez ClienteModal (3 niveles). Verificado visualmente en navegador real
     que el modal anidado de cliente aparece y funciona.
 --}}
-<x-slot name="title">Gestión de proyectos</x-slot>
-<x-slot name="subtitle">Tabla de proyectos con seguimiento de progreso, estado y entrega.</x-slot>
-
 <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar proyectos..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
-            >
-        </div>
+    <x-page-header title="Gestión de proyectos" subtitle="Tabla de proyectos con seguimiento de progreso, estado y entrega.">
+        <x-slot name="search">
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    wire:model.live.debounce.400ms="search"
+                    placeholder="Buscar proyectos..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
+                >
+            </div>
+        </x-slot>
 
-        <div class="flex items-center gap-2">
+        <x-slot name="actions">
             @if (auth()->user()->role === 'admin')
                 <a href="{{ route('proyectos.tablero') }}" class="inline-flex items-center justify-center gap-2 rounded-full border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50 transition">
                     <x-icon name="compass" class="h-4 w-4" />
@@ -47,8 +45,8 @@
                 <x-icon name="plus" class="h-4 w-4" />
                 Proyecto
             </button>
-        </div>
-    </div>
+        </x-slot>
+    </x-page-header>
 
     @if ($flashMessage)
         <div

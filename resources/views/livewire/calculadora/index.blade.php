@@ -2,10 +2,8 @@
     Full-page Livewire component: NO envolver con <x-app-layout> (mismo
     footgun documentado en resources/views/livewire/facturas/index.blade.php).
 --}}
-<x-slot name="title">Calculadora de costos</x-slot>
-<x-slot name="subtitle">Costo real de producción por empleado (día/hora + gastos fijos)</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Calculadora de costos" subtitle="Costo real de producción por empleado (día/hora + gastos fijos)" />
     @if ($flashMessage)
         <div
             x-data

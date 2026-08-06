@@ -9,30 +9,29 @@
     de crear la instancia nueva — ver `resources/views/livewire/dashboard.blade.php`
     para el patrón original.
 --}}
-<x-slot name="title">Finanzas</x-slot>
-<x-slot name="subtitle">Métricas del negocio derivadas de clientes, proyectos y facturas.</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Finanzas" subtitle="Métricas del negocio derivadas de clientes, proyectos y facturas.">
+        <x-slot name="actions">
+            <a href="{{ route('reportes.pdf') }}" class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50 w-fit">
+                <x-icon name="download" class="h-4 w-4" />
+                Reporte PDF
+            </a>
+        </x-slot>
+    </x-page-header>
+
     {{-- Reportes vive dentro de Finanzas — mismas "pestañas" que
          Facturas\Index (Ingresos/Egresos son estados de ese componente,
          Reportes es esta página independiente). --}}
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="flex items-center gap-1 rounded-full bg-gray-100 dark:bg-gray-700/50 p-1 text-sm font-semibold w-fit">
-            <a href="{{ route('facturas.index', ['tab' => 'ingresos']) }}" class="rounded-full px-4 py-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
-                Ingresos
-            </a>
-            <a href="{{ route('facturas.index', ['tab' => 'egresos']) }}" class="rounded-full px-4 py-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
-                Egresos
-            </a>
-            <span class="rounded-full bg-white dark:bg-gray-800 px-4 py-1.5 text-gray-900 dark:text-gray-100 shadow-sm">
-                Balance
-            </span>
-        </div>
-
-        <a href="{{ route('reportes.pdf') }}" class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50 w-fit">
-            <x-icon name="download" class="h-4 w-4" />
-            Reporte PDF
+    <div class="flex items-center gap-1 rounded-full bg-gray-100 dark:bg-gray-700/50 p-1 text-sm font-semibold w-fit">
+        <a href="{{ route('facturas.index', ['tab' => 'ingresos']) }}" class="rounded-full px-4 py-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+            Ingresos
         </a>
+        <a href="{{ route('facturas.index', ['tab' => 'egresos']) }}" class="rounded-full px-4 py-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+            Egresos
+        </a>
+        <span class="rounded-full bg-white dark:bg-gray-800 px-4 py-1.5 text-gray-900 dark:text-gray-100 shadow-sm">
+            Balance
+        </span>
     </div>
 
     {{-- Tarjetas de resumen --}}

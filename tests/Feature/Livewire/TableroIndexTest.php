@@ -276,6 +276,107 @@ class TableroIndexTest extends TestCase
         $this->assertDatabaseHas('board_columns', ['id' => $unica->id]);
     }
 
+    public function test_duplicar_columna_copies_name_and_color_without_cards(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create(['name' => 'Revisión', 'color' => 'violet', 'position' => 1]);
+        Card::factory()->create(['board_column_id' => $columna->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('duplicarColumna', $columna->id);
+
+        $copia = BoardColumn::where('name', 'Revisión (copia)')->firstOrFail();
+        $this->assertSame('violet', $copia->color);
+        $this->assertSame(0, $copia->cards()->count());
+    }
+
+    public function test_duplicar_columna_aborts_with_403_for_a_non_admin(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $columna = BoardColumn::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('duplicarColumna', $columna->id)
+            ->assertForbidden();
+    }
+
+    public function test_archivar_columna_hides_it_from_the_board_without_touching_its_cards(): void
+    {
+        $admin = User::factory()->admin()->create();
+        BoardColumn::factory()->create(); // para que no sea la última columna activa
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('archivarColumna', $columna->id);
+
+        $this->assertNotNull($columna->fresh()->archived_at);
+        $this->assertDatabaseHas('cards', ['id' => $card->id, 'deleted_at' => null]);
+    }
+
+    public function test_archivar_columna_refuses_to_archive_the_last_active_column(): void
+    {
+        $admin = User::factory()->admin()->create();
+        BoardColumn::query()->delete();
+        $unica = BoardColumn::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('archivarColumna', $unica->id);
+
+        $this->assertNull($unica->fresh()->archived_at);
+    }
+
+    public function test_board_columnas_excludes_archived_columns(): void
+    {
+        $admin = User::factory()->admin()->create();
+        BoardColumn::factory()->create(['name' => 'Activa']);
+        BoardColumn::factory()->create(['name' => 'Archivada', 'archived_at' => now()]);
+
+        $nombres = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->instance()
+            ->boardColumnas()
+            ->pluck('name');
+
+        $this->assertTrue($nombres->contains('Activa'));
+        $this->assertFalse($nombres->contains('Archivada'));
+    }
+
+    public function test_archivar_tarjeta_solicitada_event_closes_the_modal_and_archives_the_card(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id, 'completed_at' => now()]);
+        $card->assignedUsers()->attach($admin->id);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('editarTarjeta', $card->id)
+            ->dispatch('archivar-tarjeta-solicitada', cardId: $card->id)
+            ->assertSet('showCardModal', false);
+
+        $this->assertNotNull($card->fresh()->archived_at);
+    }
+
+    public function test_eliminar_tarjeta_solicitada_event_closes_the_edit_modal_and_opens_the_delete_modal(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('editarTarjeta', $card->id)
+            ->dispatch('eliminar-tarjeta-solicitada', cardId: $card->id)
+            ->assertSet('showCardModal', false)
+            ->assertSet('showDeleteCardModal', true)
+            ->assertSet('deletingCardId', $card->id);
+    }
+
     public function test_mover_tarjeta_updates_its_column_and_marks_completed_when_closing(): void
     {
         $user = User::factory()->create();

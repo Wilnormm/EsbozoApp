@@ -3,10 +3,31 @@
     de Livewire full-page documentado en
     resources/views/livewire/facturas/index.blade.php).
 --}}
-<x-slot name="title">Archivo</x-slot>
-<x-slot name="subtitle">Tareas completadas y archivadas, organizadas por cliente</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Archivo" subtitle="Tareas completadas y archivadas, organizadas por cliente">
+        <x-slot name="search">
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    wire:model.live.debounce.400ms="search"
+                    placeholder="Buscar tarea archivada..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
+                >
+            </div>
+        </x-slot>
+
+        <x-slot name="actions">
+            <select wire:model.live="clienteId" class="rounded-xl border-gray-200 text-sm focus:border-primary-400 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:focus:border-primary-500 dark:focus:ring-primary-500">
+                <option value="">Todos los clientes</option>
+                @foreach ($clientes as $cliente)
+                    <option value="{{ $cliente->id }}">{{ $cliente->name }}</option>
+                @endforeach
+            </select>
+            <span class="rounded-full bg-gray-100 dark:bg-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $totalArchivadas }} {{ Str::plural('tarea', $totalArchivadas) }}</span>
+        </x-slot>
+    </x-page-header>
+
     @if ($flashMessage)
         <div
             x-data
@@ -16,28 +37,6 @@
             {{ $flashMessage }}
         </div>
     @endif
-
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar tarea archivada..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
-            >
-        </div>
-
-        <div class="flex items-center gap-2">
-            <select wire:model.live="clienteId" class="rounded-xl border-gray-200 text-sm focus:border-primary-400 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:focus:border-primary-500 dark:focus:ring-primary-500">
-                <option value="">Todos los clientes</option>
-                @foreach ($clientes as $cliente)
-                    <option value="{{ $cliente->id }}">{{ $cliente->name }}</option>
-                @endforeach
-            </select>
-            <span class="rounded-full bg-gray-100 dark:bg-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $totalArchivadas }} {{ Str::plural('tarea', $totalArchivadas) }}</span>
-        </div>
-    </div>
 
     @if ($porCliente->isEmpty())
         <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-10 text-center">

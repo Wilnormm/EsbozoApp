@@ -5,13 +5,10 @@
 
     ⚠️ Footgun CRÍTICO heredado de Fase 4a: TODO el contenido reactivo (los 4
     sub-formularios, el input de avatar, los toggles) debe vivir DENTRO del
-    único <div> raíz de más abajo — nada como hermano tras su cierre ni en las
-    <x-slot> reenviadas a <x-app-header>.
+    único <div> raíz de más abajo — nada como hermano tras su cierre.
 --}}
-<x-slot name="title">Configuración</x-slot>
-<x-slot name="subtitle">Gestiona tu identidad editorial y seguridad de cuenta.</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Configuración" subtitle="Gestiona tu identidad editorial y seguridad de cuenta." />
     @if ($flashMessage)
         <div
             x-data

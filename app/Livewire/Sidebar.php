@@ -20,10 +20,6 @@ class Sidebar extends Component
             ['label' => 'Escritorio', 'route' => 'dashboard', 'icon' => 'grid'],
             ['label' => 'Clientes', 'route' => 'clientes.index', 'icon' => 'users'],
             ['label' => 'Proyectos', 'route' => 'proyectos.index', 'icon' => 'folder'],
-            // No confundir con "Escritorio" de arriba (Dashboard) — este es
-            // el tablero "Trello" personal de tareas (Fase 4).
-            ['label' => 'Mi tablero', 'route' => 'tablero.index', 'icon' => 'compass'],
-            ['label' => 'Archivo', 'route' => 'archivo.index', 'icon' => 'archive'],
         ];
     }
 
@@ -31,6 +27,22 @@ class Sidebar extends Component
     {
         $user = auth()->user();
         $items = $this->baseItems();
+
+        // "Tableros" (brief: "cada empleado cuente con una tarjeta
+        // personalizada, al hacer click se entra al tablero de tareas del
+        // empleado") — el admin ve la galería de empleados
+        // (App\Livewire\Tablero\Galeria), un empleado normal sigue entrando
+        // directo a su propio tablero (App\Livewire\Tablero\Index), mismo
+        // ítem visual, ruta distinta según el rol. `activePattern` cubre
+        // ambas rutas de tablero (galería Y tablero individual) para que
+        // este ítem siga marcado como activo mientras el admin navega
+        // dentro del tablero de un empleado.
+        $items[] = [
+            'label' => 'Tableros',
+            'route' => $user?->role === 'admin' ? 'tablero.galeria' : 'tablero.index',
+            'icon' => 'compass',
+            'activePattern' => 'tablero.*',
+        ];
 
         if ($user?->role === 'admin') {
             // "Finanzas" agrupa Ingresos/Egresos/Reportes/Nómina como

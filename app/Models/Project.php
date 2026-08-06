@@ -128,7 +128,7 @@ class Project extends Model
      */
     public static function serviceLabels(): array
     {
-        return Service::orderBy('name')->pluck('name', 'slug')->all();
+        return Service::labels();
     }
 
     /**

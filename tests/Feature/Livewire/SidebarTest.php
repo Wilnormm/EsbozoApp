@@ -67,6 +67,26 @@ class SidebarTest extends TestCase
         Livewire::actingAs($user)->test(Sidebar::class)->assertDontSee('Calculadora');
     }
 
+    public function test_tableros_link_points_to_the_gallery_for_an_admin_and_own_board_for_an_employee(): void
+    {
+        // Brief: "cada empleado cuente con una tarjeta personalizada, al
+        // hacer click en esa tarjeta se entra al tablero de tareas del
+        // empleado" — el admin ve la galería, un empleado normal entra
+        // directo a su propio tablero (ver App\Livewire\Tablero\Galeria).
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        Livewire::actingAs($admin)
+            ->test(Sidebar::class)
+            ->assertSee('Tableros')
+            ->assertSee(route('tablero.galeria'), false);
+
+        Livewire::actingAs($user)
+            ->test(Sidebar::class)
+            ->assertSee('Tableros')
+            ->assertSee(route('tablero.index'), false);
+    }
+
     public function test_reportes_is_no_longer_a_standalone_sidebar_item(): void
     {
         $user = User::factory()->create(['role' => 'user']);

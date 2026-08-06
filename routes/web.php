@@ -26,6 +26,7 @@ use App\Livewire\Proyectos\Ficha as ProyectosFicha;
 use App\Livewire\Proyectos\Index as ProyectosIndex;
 use App\Livewire\Proyectos\TableroAdmin as ProyectosTableroAdmin;
 use App\Livewire\Reportes\Index as ReportesIndex;
+use App\Livewire\Tablero\Galeria as TableroGaleria;
 use App\Livewire\Tablero\Index as TableroIndex;
 use Illuminate\Support\Facades\Route;
 
@@ -97,6 +98,12 @@ Route::middleware('auth')->group(function () {
     // PayrollPaymentPdfController (admin o dueño del pago).
     Route::get('/mis-pagos', NominaMisPagos::class)->name('nomina.mis-pagos');
     Route::get('/nomina/pagos/{payrollPayment}/pdf', PayrollPaymentPdfController::class)->name('nomina.pagos.pdf');
+
+    // Galería de tableros por empleado (brief: "cada empleado cuente con
+    // una tarjeta personalizada") — reemplaza "Mi tablero" en el sidebar
+    // SOLO para admin (ver App\Livewire\Sidebar), admin-only porque lista a
+    // todos los empleados.
+    Route::get('/tableros', TableroGaleria::class)->middleware('admin')->name('tablero.galeria');
 
     // Fase 4: tablero "Trello" personal. Sin middleware 'admin' — cada
     // usuario ve el suyo por defecto; ver el de otro (parámetro {user})

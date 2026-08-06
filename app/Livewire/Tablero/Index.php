@@ -112,18 +112,20 @@ class Index extends Component
     }
 
     /**
-     * Todas las columnas del tablero, con las tarjetas asignadas al dueño de
-     * este tablero (no archivadas) — ver `App\Livewire\Archivo\Index` para
-     * dónde sí se listan las archivadas.
+     * Todas las columnas ACTIVAS del tablero (brief: mockup del menú "..."
+     * de una lista — "Archivar" las oculta de aquí sin tocar sus tarjetas,
+     * ver `archivarColumna()`), con las tarjetas asignadas al dueño de este
+     * tablero (no archivadas) — ver `App\Livewire\Archivo\Index` para dónde
+     * sí se listan las tarjetas archivadas.
      *
      * @return Collection<int, BoardColumn>
      */
     public function boardColumnas(): Collection
     {
-        return BoardColumn::orderBy('position')->with(['cards' => function ($query) {
+        return BoardColumn::whereNull('archived_at')->orderBy('position')->with(['cards' => function ($query) {
             $query->whereNull('archived_at')
                 ->whereHas('assignedUsers', fn ($q) => $q->where('users.id', $this->boardOwner->id))
-                ->with(['client', 'assignedUsers', 'labels']);
+                ->with(['client', 'assignedUsers', 'labels', 'attachments', 'tasks']);
 
             if ($this->search !== '') {
                 $query->where('title', 'like', '%'.$this->search.'%');
@@ -215,13 +217,13 @@ class Index extends Component
     /**
      * Elimina una columna: sus tarjetas se eliminan (soft delete) con ella,
      * no quedan huérfanas sin columna. No se permite dejar el tablero sin
-     * ninguna columna.
+     * ninguna columna activa.
      */
     public function eliminarColumna(int $boardColumnId): void
     {
         abort_if(auth()->user()->role !== 'admin', 403);
 
-        if (BoardColumn::count() <= 1) {
+        if (BoardColumn::whereNull('archived_at')->count() <= 1) {
             $this->flashMessage = 'Debe quedar al menos una columna en el tablero.';
 
             return;
@@ -235,6 +237,57 @@ class Index extends Component
 
         $columna->cards()->get()->each->delete();
         $columna->delete();
+
+        $this->showColumnaAjustesModal = false;
+        $this->ajustandoColumnaId = null;
+    }
+
+    /**
+     * "Duplicar lista" del menú "..." de una columna (brief: mockup) — copia
+     * la estructura (nombre + color), a propósito SIN copiar sus tarjetas
+     * (duplicar contenido de tarjetas asignadas a otro empleado no tiene un
+     * dueño claro). Queda justo después de la original.
+     */
+    public function duplicarColumna(int $boardColumnId): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        $columna = BoardColumn::find($boardColumnId);
+
+        if (! $columna) {
+            return;
+        }
+
+        BoardColumn::where('position', '>', $columna->position)->increment('position');
+
+        BoardColumn::create([
+            'name' => $columna->name.' (copia)',
+            'position' => $columna->position + 1,
+            'color' => $columna->color,
+            'hex_color' => $columna->hex_color,
+        ]);
+
+        $this->showColumnaAjustesModal = false;
+        $this->ajustandoColumnaId = null;
+    }
+
+    /**
+     * "Archivar" del menú "..." de una columna (brief: mockup) — alternativa
+     * más segura que "Eliminar": solo oculta la columna del tablero, sus
+     * tarjetas quedan intactas (a diferencia de `eliminarColumna()`, que sí
+     * las borra). No se permite dejar el tablero sin ninguna columna activa.
+     */
+    public function archivarColumna(int $boardColumnId): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        if (BoardColumn::whereNull('archived_at')->count() <= 1) {
+            $this->flashMessage = 'Debe quedar al menos una columna en el tablero.';
+
+            return;
+        }
+
+        BoardColumn::whereKey($boardColumnId)->update(['archived_at' => now()]);
 
         $this->showColumnaAjustesModal = false;
         $this->ajustandoColumnaId = null;
@@ -290,6 +343,34 @@ class Index extends Component
     public function cerrarModalCard(): void
     {
         $this->showCardModal = false;
+    }
+
+    /**
+     * "Archivar tarjeta" del menú "..." dentro del propio modal de edición
+     * (brief: mockup de detalle de tarjeta) — cierra el modal de edición y
+     * reutiliza `archivarTarjeta()`, la misma acción que el ícono de archivo
+     * en la cara de la tarjeta.
+     */
+    #[On('archivar-tarjeta-solicitada')]
+    public function onArchivarTarjetaSolicitada(int $cardId): void
+    {
+        $this->showCardModal = false;
+        $this->editingCardId = null;
+        $this->archivarTarjeta($cardId);
+    }
+
+    /**
+     * "Eliminar tarjeta" del menú "..." dentro del modal de edición — cierra
+     * el modal de edición y abre el modal de confirmación de eliminación ya
+     * existente (mismo flujo que el ícono de papelera en la cara de la
+     * tarjeta).
+     */
+    #[On('eliminar-tarjeta-solicitada')]
+    public function onEliminarTarjetaSolicitada(int $cardId): void
+    {
+        $this->showCardModal = false;
+        $this->editingCardId = null;
+        $this->confirmarEliminarTarjeta($cardId);
     }
 
     public function confirmarEliminarTarjeta(int $cardId): void

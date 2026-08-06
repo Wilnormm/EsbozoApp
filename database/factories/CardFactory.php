@@ -21,9 +21,11 @@ class CardFactory extends Factory
         return [
             'board_column_id' => BoardColumn::factory(),
             'client_id' => null,
+            'service' => null,
             'title' => fake()->sentence(3),
             'description' => null,
-            'due_date' => null,
+            'order_date' => null,
+            'delivery_date' => null,
             'completed_at' => null,
             'position' => 0,
         ];

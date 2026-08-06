@@ -3,10 +3,8 @@
     de Livewire full-page documentado en
     resources/views/livewire/facturas/index.blade.php).
 --}}
-<x-slot name="title">Tablero de proyectos</x-slot>
-<x-slot name="subtitle">Vista general de todos los proyectos, sin importar quién esté asignado</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Tablero de proyectos" subtitle="Vista general de todos los proyectos, sin importar quién esté asignado" />
     <a href="{{ route('proyectos.index') }}" class="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
         <x-icon name="chevron-right" class="h-4 w-4 rotate-180" />
         Volver a proyectos

@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * es opcional y manda sobre `color` cuando está presente — ver docblock de
  * la migración `add_hex_color_to_labels_and_board_columns`.
  */
-#[Fillable(['name', 'position', 'color', 'hex_color', 'is_closing_column'])]
+#[Fillable(['name', 'position', 'color', 'hex_color', 'is_closing_column', 'archived_at'])]
 class BoardColumn extends Model
 {
     /** @use HasFactory<BoardColumnFactory> */
@@ -31,6 +31,7 @@ class BoardColumn extends Model
         return [
             'position' => 'integer',
             'is_closing_column' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 

@@ -7,9 +7,11 @@ use App\Models\BoardColumn;
 use App\Models\Card;
 use App\Models\CardActivityLog;
 use App\Models\CardAttachment;
+use App\Models\CardTask;
 use App\Models\Client;
 use App\Models\Label;
 use App\Models\Project;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -104,6 +106,46 @@ class TarjetaModalTest extends TestCase
             ->assertSet('boardColumnId', $columna->id);
     }
 
+    public function test_mount_preselects_the_board_owner_for_a_new_card(): void
+    {
+        // Bug: "Añadir tarjeta" desde el tablero de un empleado guardaba la
+        // tarjeta sin nadie asignado, así que desaparecía de la vista al
+        // instante (Index::boardColumnas() filtra por assignedUsers).
+        $admin = User::factory()->create(['role' => 'admin']);
+        $empleado = User::factory()->create();
+        $columna = BoardColumn::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id, 'boardOwnerId' => $empleado->id])
+            ->assertSet('selectedUserIds', [$empleado->id]);
+    }
+
+    public function test_guardar_keeps_a_new_card_assigned_to_the_board_owner_by_default(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $empleado = User::factory()->create();
+        $columna = BoardColumn::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id, 'boardOwnerId' => $empleado->id])
+            ->set('title', 'Tarea nueva')
+            ->call('guardar');
+
+        $card = Card::where('title', 'Tarea nueva')->firstOrFail();
+        $this->assertTrue($card->assignedUsers->pluck('id')->contains($empleado->id));
+    }
+
+    public function test_mount_does_not_preselect_anyone_when_editing_an_existing_card(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $empleado = User::factory()->create();
+        $card = Card::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id, 'boardOwnerId' => $empleado->id])
+            ->assertSet('selectedUserIds', []);
+    }
+
     public function test_guardar_updates_an_existing_card(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -116,6 +158,59 @@ class TarjetaModalTest extends TestCase
             ->call('guardar');
 
         $this->assertSame('Título nuevo', $card->fresh()->title);
+    }
+
+    public function test_mount_opens_the_label_form_when_abrir_etiquetas_is_true(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id, 'abrirEtiquetas' => true])
+            ->assertSet('mostrarFormEtiqueta', true);
+    }
+
+    public function test_mount_keeps_the_label_form_closed_by_default(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertSet('mostrarFormEtiqueta', false);
+    }
+
+    public function test_mount_starts_in_edit_mode_for_a_card_without_a_description(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create(['description' => null]);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertSet('editandoDescripcion', true);
+    }
+
+    public function test_mount_starts_in_view_mode_for_a_card_with_a_description(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create(['description' => 'Detalles del proyecto']);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertSet('editandoDescripcion', false);
+    }
+
+    public function test_toggle_editar_descripcion_flips_the_flag(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create(['description' => 'Detalles del proyecto']);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->call('toggleEditarDescripcion')
+            ->assertSet('editandoDescripcion', true)
+            ->call('toggleEditarDescripcion')
+            ->assertSet('editandoDescripcion', false);
     }
 
     public function test_guardar_etiqueta_creates_a_new_label_and_selects_it(): void
@@ -287,5 +382,119 @@ class TarjetaModalTest extends TestCase
 
         $this->assertDatabaseMissing('card_attachments', ['id' => $attachment->id]);
         Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_guardar_saves_service_and_split_dates(): void
+    {
+        // 'branding' ya viene sembrado por la migración create_services_table
+        // (ver su docblock) — no hace falta crearlo aquí.
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->set('title', 'Video promocional')
+            ->set('service', 'branding')
+            ->set('orderDate', '2026-08-01')
+            ->set('deliveryDate', '2026-08-10')
+            ->call('guardar');
+
+        $this->assertDatabaseHas('cards', [
+            'title' => 'Video promocional',
+            'service' => 'branding',
+            'order_date' => '2026-08-01 00:00:00',
+            'delivery_date' => '2026-08-10 00:00:00',
+        ]);
+    }
+
+    public function test_guardar_rejects_a_delivery_date_before_the_order_date(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->set('title', 'Tarea')
+            ->set('orderDate', '2026-08-10')
+            ->set('deliveryDate', '2026-08-01')
+            ->call('guardar')
+            ->assertHasErrors(['deliveryDate']);
+    }
+
+    public function test_crear_servicio_creates_it_and_selects_it(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class)
+            ->set('nuevoServicioNombre', 'Motion graphics')
+            ->call('crearServicio');
+
+        $servicio = Service::where('name', 'Motion graphics')->firstOrFail();
+        $component->assertSet('service', $servicio->slug);
+    }
+
+    public function test_agregar_tarea_adds_a_checklist_item(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->set('nuevaTareaDescripcion', 'Revisar con el cliente')
+            ->call('agregarTarea');
+
+        $this->assertDatabaseHas('card_tasks', [
+            'card_id' => $card->id,
+            'description' => 'Revisar con el cliente',
+            'is_done' => false,
+        ]);
+    }
+
+    public function test_toggle_tarea_flips_is_done(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+        $tarea = CardTask::factory()->create(['card_id' => $card->id, 'is_done' => false]);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->call('toggleTarea', $tarea->id);
+
+        $this->assertTrue($tarea->fresh()->is_done);
+    }
+
+    public function test_eliminar_tarea_removes_it(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+        $tarea = CardTask::factory()->create(['card_id' => $card->id]);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->call('eliminarTarea', $tarea->id);
+
+        $this->assertDatabaseMissing('card_tasks', ['id' => $tarea->id]);
+    }
+
+    public function test_progreso_tareas_computes_the_percentage_done(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+        CardTask::factory()->create(['card_id' => $card->id, 'is_done' => true]);
+        CardTask::factory()->create(['card_id' => $card->id, 'is_done' => false]);
+        CardTask::factory()->create(['card_id' => $card->id, 'is_done' => false]);
+        CardTask::factory()->create(['card_id' => $card->id, 'is_done' => true]);
+
+        $progreso = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->instance()
+            ->progresoTareas();
+
+        $this->assertSame(50, $progreso);
     }
 }

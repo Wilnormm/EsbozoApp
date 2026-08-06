@@ -24,6 +24,20 @@ class Service extends Model
     use HasFactory;
 
     /**
+     * Mapeo slug => nombre editable de todo el catálogo — fuente única
+     * reutilizada por `Project::serviceLabels()` y `Card::serviceLabel()`
+     * para no duplicar esta resolución en cada modelo que referencia un
+     * `service` (columna string plana, sin FK — ver docblock de
+     * `Project::serviceLabels()`).
+     *
+     * @return array<string, string>
+     */
+    public static function labels(): array
+    {
+        return self::orderBy('name')->pluck('name', 'slug')->all();
+    }
+
+    /**
      * Crea un servicio a partir de un nombre, derivando un slug único (si el
      * slug base ya existe, sufija -2/-3/... hasta encontrar uno libre).
      */

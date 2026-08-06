@@ -7,23 +7,22 @@
     Mismo footgun aquí: el modal de pago (PagoModal) y el de confirmar
     eliminación deben vivir DENTRO del único <div> raíz de abajo.
 --}}
-<x-slot name="title">Nómina</x-slot>
-<x-slot name="subtitle">Nómina de empleados</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Nómina" subtitle="Nómina de empleados">
+        <x-slot name="actions">
+            <button type="button" wire:click="toggleMontosOcultos" class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                <x-icon :name="$montosOcultos ? 'eye-off' : 'eye'" class="h-4 w-4" />
+                {{ $montosOcultos ? 'Mostrar montos' : 'Ocultar montos' }}
+            </button>
+        </x-slot>
+    </x-page-header>
+
     {{-- Nómina ya no es una pestaña hermana de Finanzas — se llega aquí
          desde Finanzas → Egresos → "Ver nómina completa". --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="{{ route('facturas.index', ['tab' => 'egresos']) }}" class="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
-            <x-icon name="chevron-right" class="h-4 w-4 rotate-180" />
-            Volver a Finanzas
-        </a>
-
-        <button type="button" wire:click="toggleMontosOcultos" class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
-            <x-icon :name="$montosOcultos ? 'eye-off' : 'eye'" class="h-4 w-4" />
-            {{ $montosOcultos ? 'Mostrar montos' : 'Ocultar montos' }}
-        </button>
-    </div>
+    <a href="{{ route('facturas.index', ['tab' => 'egresos']) }}" class="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+        <x-icon name="chevron-right" class="h-4 w-4 rotate-180" />
+        Volver a Finanzas
+    </a>
 
     @if ($flashMessage)
         <div

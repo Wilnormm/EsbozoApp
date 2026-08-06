@@ -15,7 +15,7 @@
 
     <nav class="flex-1 overflow-y-auto px-4 space-y-1">
         @foreach ($items as $item)
-            @php $active = request()->routeIs($item['route']); @endphp
+            @php $active = request()->routeIs($item['activePattern'] ?? $item['route']); @endphp
             <a href="{{ route($item['route']) }}"
                class="flex items-center gap-3 px-4 py-2.5 rounded-full text-sm font-medium transition {{ $active ? 'bg-primary-500 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/50' }}">
                 <x-icon :name="$item['icon']" class="h-5 w-5 shrink-0" />

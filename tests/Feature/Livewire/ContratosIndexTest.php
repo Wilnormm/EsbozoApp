@@ -151,6 +151,37 @@ class ContratosIndexTest extends TestCase
         $this->assertDatabaseHas('client_contracts', ['id' => $contract->id]);
     }
 
+    public function test_renombrar_carpeta_updates_its_name(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create(['name' => 'Nombre viejo']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('abrirRenombrarCarpeta', $folder->id)
+            ->assertSet('nuevoNombreCarpeta', 'Nombre viejo')
+            ->set('nuevoNombreCarpeta', 'Nombre nuevo')
+            ->call('renombrarCarpeta')
+            ->assertSet('renombrandoCarpetaId', null);
+
+        $this->assertSame('Nombre nuevo', $folder->fresh()->name);
+    }
+
+    public function test_renombrar_carpeta_requires_a_name(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create(['name' => 'Nombre viejo']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('abrirRenombrarCarpeta', $folder->id)
+            ->set('nuevoNombreCarpeta', '')
+            ->call('renombrarCarpeta')
+            ->assertHasErrors(['nuevoNombreCarpeta' => 'required']);
+
+        $this->assertSame('Nombre viejo', $folder->fresh()->name);
+    }
+
     public function test_eliminar_carpeta_deletes_it_and_its_contracts(): void
     {
         Storage::fake('local');

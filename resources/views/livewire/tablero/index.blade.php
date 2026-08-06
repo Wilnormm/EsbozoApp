@@ -16,32 +16,26 @@
     App\Livewire\Tablero\Index): esta vista SOLO muestra tarjetas
     (App\Models\Card), nunca proyectos — esos se gestionan en /proyectos.
 --}}
-<x-slot name="title">Mi tablero</x-slot>
-<x-slot name="subtitle">Arrastra las tarjetas para actualizar el estado de tus tareas</x-slot>
+@php
+    $totalTarjetas = $boardColumnas->flatMap->cards->count();
+@endphp
 
 <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div class="flex items-center gap-3">
-            {{-- Foto del dueño del tablero. --}}
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 text-sm font-semibold">
-                @if ($boardOwner->avatar_path)
-                    <img src="{{ \Illuminate\Support\Facades\Storage::url($boardOwner->avatar_path) }}" alt="{{ $boardOwner->name }}" class="h-full w-full object-cover">
-                @else
-                    {{ \Illuminate\Support\Str::of($boardOwner->name)->substr(0, 1)->upper() }}
-                @endif
-            </span>
-            <div>
-                <p class="font-bold text-gray-900 dark:text-gray-100">
-                    {{ $boardOwner->id === auth()->id() ? 'Tu tablero' : "Tablero de {$boardOwner->name}" }}
-                </p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                    {{ $boardColumnas->flatMap->cards->count() }} {{ Str::plural('tarea', $boardColumnas->flatMap->cards->count()) }} asignada{{ $boardColumnas->flatMap->cards->count() === 1 ? '' : 's' }}
-                </p>
+    <x-page-header title="Tablero" subtitle="Arrastra las tarjetas para actualizar el estado de tus tareas" :mostrar-archivo="true">
+        <x-slot name="search">
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    wire:model.live.debounce.400ms="search"
+                    placeholder="Buscar tarjetas..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
+                >
             </div>
-        </div>
+        </x-slot>
 
         @if ($usuarios)
-            <div class="flex items-center gap-2">
+            <x-slot name="actions">
                 <label class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Viendo el tablero de</label>
                 <select
                     onchange="window.location = this.value"
@@ -53,19 +47,26 @@
                         </option>
                     @endforeach
                 </select>
-            </div>
+            </x-slot>
         @endif
-    </div>
+    </x-page-header>
 
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar tarjetas..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
-            >
+    <div class="flex items-center gap-3">
+        {{-- Foto del dueño del tablero. --}}
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 text-sm font-semibold">
+            @if ($boardOwner->avatar_path)
+                <img src="{{ \Illuminate\Support\Facades\Storage::url($boardOwner->avatar_path) }}" alt="{{ $boardOwner->name }}" class="h-full w-full object-cover">
+            @else
+                {{ \Illuminate\Support\Str::of($boardOwner->name)->substr(0, 1)->upper() }}
+            @endif
+        </span>
+        <div>
+            <p class="font-bold text-gray-900 dark:text-gray-100">
+                {{ $boardOwner->id === auth()->id() ? 'Tu tablero' : "Tablero de {$boardOwner->name}" }}
+            </p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ $totalTarjetas }} {{ Str::plural('tarea', $totalTarjetas) }} asignada{{ $totalTarjetas === 1 ? '' : 's' }}
+            </p>
         </div>
     </div>
 
@@ -92,11 +93,8 @@
                         <div class="flex shrink-0 items-center gap-1.5">
                             <span class="rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $boardColumna->cards->count() }}</span>
                             @if ($esAdmin)
-                                <button type="button" wire:click="crearTarjeta({{ $boardColumna->id }})" class="text-gray-400 hover:text-primary-500 dark:hover:text-primary-400" aria-label="Agregar tarjeta">
-                                    <x-icon name="plus" class="h-4 w-4" />
-                                </button>
-                                <button type="button" wire:click="abrirAjustesColumna({{ $boardColumna->id }})" class="text-gray-400 hover:text-primary-500 dark:hover:text-primary-400" aria-label="Ajustes de la columna">
-                                    <x-icon name="gear" class="h-4 w-4" />
+                                <button type="button" wire:click="abrirAjustesColumna({{ $boardColumna->id }})" class="text-gray-400 hover:text-primary-500 dark:hover:text-primary-400" aria-label="Más opciones de la lista">
+                                    <x-icon name="dots" class="h-4 w-4" />
                                 </button>
                             @endif
                         </div>
@@ -128,51 +126,11 @@
                                 data-card-id="{{ $card->id }}"
                                 class="group cursor-grab active:cursor-grabbing rounded-xl bg-white dark:bg-gray-800 dark:ring-1 dark:ring-white/10 p-4 shadow-sm hover:shadow-md transition-shadow"
                             >
-                                <div class="flex items-start justify-between gap-2">
-                                    <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">{{ $card->title }}</p>
-                                    <div class="flex shrink-0 items-center gap-1">
-                                        @if ($card->client && $esAdmin)
-                                            <button
-                                                type="button"
-                                                wire:click.stop="marcarFacturable({{ $card->id }})"
-                                                wire:confirm="¿Agregar \"{{ $card->title }}\" a la factura borrador de {{ $card->client->name }} de este mes?"
-                                                class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-violet-500 dark:text-gray-600 dark:hover:text-violet-400 transition"
-                                                aria-label="Marcar como facturable"
-                                                title="Facturable"
-                                            >
-                                                <x-icon name="wallet" class="h-3.5 w-3.5" />
-                                            </button>
+                                @if ($card->client || $card->labels->isNotEmpty())
+                                    <div class="flex flex-wrap gap-1">
+                                        @if ($card->client)
+                                            <span class="inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400">{{ $card->client->name }}</span>
                                         @endif
-                                        @if ($card->completed_at)
-                                            <button
-                                                type="button"
-                                                wire:click.stop="archivarTarjeta({{ $card->id }})"
-                                                class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-primary-500 dark:text-gray-600 dark:hover:text-primary-400 transition"
-                                                aria-label="Archivar tarjeta"
-                                                title="Archivar"
-                                            >
-                                                <x-icon name="archive" class="h-3.5 w-3.5" />
-                                            </button>
-                                        @endif
-                                        @if ($esAdmin)
-                                            <button
-                                                type="button"
-                                                wire:click.stop="confirmarEliminarTarjeta({{ $card->id }})"
-                                                class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 dark:text-gray-600 dark:hover:text-red-400 transition"
-                                                aria-label="Eliminar tarjeta"
-                                            >
-                                                <x-icon name="trash" class="h-3.5 w-3.5" />
-                                            </button>
-                                        @endif
-                                    </div>
-                                </div>
-
-                                @if ($card->client)
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $card->client->name }}</p>
-                                @endif
-
-                                @if ($card->labels->isNotEmpty())
-                                    <div class="mt-2 flex flex-wrap gap-1">
                                         @foreach ($card->labels as $label)
                                             <span wire:key="tablero-card-label-{{ $card->id }}-{{ $label->id }}" class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $label->chipClasses() }}" style="{{ $label->chipStyle() }}">
                                                 {{ $label->name }}
@@ -181,22 +139,84 @@
                                     </div>
                                 @endif
 
-                                <div class="mt-3 flex items-center justify-between border-t border-gray-50 dark:border-gray-700 pt-3">
-                                    <div class="flex -space-x-2">
-                                        @foreach ($card->assignedUsers->take(3) as $asignado)
-                                            <div
-                                                wire:key="tablero-card-avatar-{{ $card->id }}-{{ $asignado->id }}"
-                                                class="h-6 w-6 shrink-0 rounded-full bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 ring-2 ring-white dark:ring-gray-800 flex items-center justify-center text-[10px] font-bold"
-                                                title="{{ $asignado->name }}"
+                                <div class="mt-1.5 flex items-start justify-between gap-2">
+                                    <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">{{ $card->title }}</p>
+                                    @if ($esAdmin)
+                                        <div class="flex shrink-0 items-center gap-1">
+                                            <button
+                                                type="button"
+                                                wire:click.stop="editarTarjeta({{ $card->id }})"
+                                                class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-primary-500 dark:text-gray-600 dark:hover:text-primary-400 transition"
+                                                aria-label="Editar tarjeta"
+                                                title="Editar"
                                             >
-                                                {{ Illuminate\Support\Str::of($asignado->name)->substr(0, 1)->upper() }}
-                                            </div>
-                                        @endforeach
+                                                <x-icon name="pencil" class="h-3.5 w-3.5" />
+                                            </button>
+                                            @if ($card->client)
+                                                <button
+                                                    type="button"
+                                                    wire:click.stop="marcarFacturable({{ $card->id }})"
+                                                    wire:confirm="¿Agregar \"{{ $card->title }}\" a la factura borrador de {{ $card->client->name }} de este mes?"
+                                                    class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-violet-500 dark:text-gray-600 dark:hover:text-violet-400 transition"
+                                                    aria-label="Marcar como facturable"
+                                                    title="Facturable"
+                                                >
+                                                    <x-icon name="wallet" class="h-3.5 w-3.5" />
+                                                </button>
+                                            @endif
+                                            @if ($card->completed_at)
+                                                <button
+                                                    type="button"
+                                                    wire:click.stop="archivarTarjeta({{ $card->id }})"
+                                                    class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-primary-500 dark:text-gray-600 dark:hover:text-primary-400 transition"
+                                                    aria-label="Archivar tarjeta"
+                                                    title="Archivar"
+                                                >
+                                                    <x-icon name="archive" class="h-3.5 w-3.5" />
+                                                </button>
+                                            @endif
+                                            <button
+                                                type="button"
+                                                wire:click.stop="confirmarEliminarTarjeta({{ $card->id }})"
+                                                class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 dark:text-gray-600 dark:hover:text-red-400 transition"
+                                                aria-label="Eliminar tarjeta"
+                                            >
+                                                <x-icon name="trash" class="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="mt-3 flex items-center justify-between border-t border-gray-50 dark:border-gray-700 pt-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="flex -space-x-2">
+                                            @foreach ($card->assignedUsers->take(3) as $asignado)
+                                                <div
+                                                    wire:key="tablero-card-avatar-{{ $card->id }}-{{ $asignado->id }}"
+                                                    class="h-6 w-6 shrink-0 rounded-full bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 ring-2 ring-white dark:ring-gray-800 flex items-center justify-center text-[10px] font-bold"
+                                                    title="{{ $asignado->name }}"
+                                                >
+                                                    {{ Illuminate\Support\Str::of($asignado->name)->substr(0, 1)->upper() }}
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                        @if ($card->attachments->isNotEmpty())
+                                            <span class="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
+                                                <x-icon name="paperclip" class="h-3.5 w-3.5" />
+                                                {{ $card->attachments->count() }}
+                                            </span>
+                                        @endif
+                                        @if ($card->tasks->isNotEmpty())
+                                            <span class="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
+                                                <x-icon name="check" class="h-3.5 w-3.5" />
+                                                {{ $card->tasks->where('is_done', true)->count() }}/{{ $card->tasks->count() }}
+                                            </span>
+                                        @endif
                                     </div>
-                                    @if ($card->due_date)
+                                    @if ($card->delivery_date)
                                         <span class="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
                                             <x-icon name="calendar" class="h-3.5 w-3.5" />
-                                            {{ $card->due_date->format('d M') }}
+                                            {{ $card->delivery_date->format('d M') }}
                                         </span>
                                     @endif
                                 </div>
@@ -206,6 +226,17 @@
                                 Sin tarjetas aquí.
                             </p>
                         @endforelse
+
+                        @if ($esAdmin)
+                            <button
+                                type="button"
+                                wire:click="crearTarjeta({{ $boardColumna->id }})"
+                                class="flex w-full items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold text-gray-400 hover:bg-white hover:text-primary-500 dark:hover:bg-gray-800 dark:hover:text-primary-400 transition"
+                            >
+                                <x-icon name="plus" class="h-3.5 w-3.5" />
+                                Añadir tarjeta
+                            </button>
+                        @endif
                     </div>
                 </div>
             @endforeach
@@ -252,6 +283,7 @@
         <livewire:tablero.tarjeta-modal
             :card-id="$editingCardId"
             :board-column-id="$preselectedBoardColumnId"
+            :board-owner-id="$boardOwner->id"
             :key="'card-modal-'.($editingCardId ?? 'new-'.$cardModalNonce)"
         />
     @endif
@@ -305,6 +337,26 @@
                                     class="h-5 w-5 rounded-full border-0 bg-transparent p-0 {{ $columnaAjustes->hex_color ? 'ring-2 ring-offset-1 ring-gray-400 dark:ring-offset-gray-800' : '' }}"
                                 >
                             </div>
+                        </div>
+
+                        <div class="space-y-1 border-t border-gray-100 dark:border-gray-700 pt-4">
+                            <button type="button" wire:click="crearTarjeta({{ $columnaAjustes->id }})" class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                                <x-icon name="plus" class="h-4 w-4" />
+                                Añadir tarjeta
+                            </button>
+                            <button type="button" wire:click="duplicarColumna({{ $columnaAjustes->id }})" class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                                <x-icon name="document" class="h-4 w-4" />
+                                Duplicar lista
+                            </button>
+                            <button
+                                type="button"
+                                wire:click="archivarColumna({{ $columnaAjustes->id }})"
+                                wire:confirm="¿Archivar la columna \"{{ $columnaAjustes->name }}\"? Se oculta del tablero, sus tarjetas no se borran."
+                                class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/50"
+                            >
+                                <x-icon name="archive" class="h-4 w-4" />
+                                Archivar lista
+                            </button>
                         </div>
                     </div>
 

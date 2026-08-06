@@ -37,6 +37,15 @@ class Index extends Component
 
     public string $nuevaCarpetaNombre = '';
 
+    /**
+     * Renombrar una carpeta existente (brief: mockup — "..." de una carpeta
+     * muestra "Editar carpeta / Eliminar") — mismo patrón que
+     * `App\Livewire\Tablero\Galeria::abrirRenombrar()`.
+     */
+    public ?int $renombrandoCarpetaId = null;
+
+    public string $nuevoNombreCarpeta = '';
+
     #[Validate('nullable|file|max:20480')] // 20MB
     public $nuevoContrato = null;
 
@@ -58,6 +67,37 @@ class Index extends Component
         $this->nuevaCarpetaNombre = '';
         $this->showCarpetaForm = false;
         $this->selectedFolderId = $carpeta->id;
+    }
+
+    public function abrirRenombrarCarpeta(int $folderId): void
+    {
+        $carpeta = ContractFolder::find($folderId);
+
+        if (! $carpeta) {
+            return;
+        }
+
+        $this->renombrandoCarpetaId = $folderId;
+        $this->nuevoNombreCarpeta = $carpeta->name;
+    }
+
+    public function cerrarRenombrarCarpeta(): void
+    {
+        $this->renombrandoCarpetaId = null;
+        $this->nuevoNombreCarpeta = '';
+    }
+
+    public function renombrarCarpeta(): void
+    {
+        $this->validate([
+            'nuevoNombreCarpeta' => ['required', 'string', 'max:255'],
+        ], [
+            'nuevoNombreCarpeta.required' => 'Escribe el nombre de la carpeta.',
+        ]);
+
+        ContractFolder::whereKey($this->renombrandoCarpetaId)->update(['name' => $this->nuevoNombreCarpeta]);
+
+        $this->cerrarRenombrarCarpeta();
     }
 
     public function eliminarCarpeta(int $folderId): void

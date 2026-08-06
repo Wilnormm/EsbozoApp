@@ -1,38 +1,38 @@
 {{--
     Full-page Livewire component: NO envolver con <x-app-layout> aquí. El
     layout (`layouts.app`) se aplica vía el atributo #[Layout(...)] en
-    App\Livewire\Dashboard, que reenvía automáticamente los <x-slot> de este
-    mismo archivo (title/subtitle/search/actions) hacia ese layout.
+    App\Livewire\Dashboard. El header (título/buscador/acciones) vive dentro
+    de este mismo <div> raíz vía <x-page-header> — ver footgun documentado
+    en resources/views/livewire/clientes/index.blade.php.
 --}}
-<x-slot name="title">Vista general</x-slot>
-    <x-slot name="subtitle">Bienvenido de nuevo, vamos a diseñar algo increíble hoy.</x-slot>
+<div class="space-y-6">
+    <x-page-header title="Vista general" subtitle="Bienvenido de nuevo, vamos a diseñar algo increíble hoy.">
+        <x-slot name="search">
+            {{-- El buscador global, en el contexto del dashboard, siempre busca en Proyectos (ver brief Fase 3, punto 6). --}}
+            <form action="{{ route('proyectos.index') }}" method="GET" class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    name="q"
+                    placeholder="Buscar proyectos..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-primary-500 dark:focus:ring-primary-500 dark:focus:bg-gray-900"
+                >
+            </form>
+        </x-slot>
 
-    <x-slot name="search">
-        {{-- El buscador global, en el contexto del dashboard, siempre busca en Proyectos (ver brief Fase 3, punto 6). --}}
-        <form action="{{ route('proyectos.index') }}" method="GET" class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                name="q"
-                placeholder="Buscar proyectos..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-primary-500 dark:focus:ring-primary-500 dark:focus:bg-gray-900"
-            >
-        </form>
-    </x-slot>
+        <x-slot name="actions">
+            {{-- Placeholders de navegación: el formulario completo de creación de clientes/proyectos es Fase 4. --}}
+            <a href="{{ route('clientes.index') }}" class="inline-flex items-center gap-2 rounded-full bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-800 transition dark:bg-gray-700 dark:hover:bg-gray-600">
+                <x-icon name="plus" class="h-4 w-4" />
+                Cliente
+            </a>
+            <a href="{{ route('proyectos.index') }}" class="inline-flex items-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
+                <x-icon name="plus" class="h-4 w-4" />
+                Proyecto
+            </a>
+        </x-slot>
+    </x-page-header>
 
-    <x-slot name="actions">
-        {{-- Placeholders de navegación: el formulario completo de creación de clientes/proyectos es Fase 4. --}}
-        <a href="{{ route('clientes.index') }}" class="inline-flex items-center gap-2 rounded-full bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-800 transition dark:bg-gray-700 dark:hover:bg-gray-600">
-            <x-icon name="plus" class="h-4 w-4" />
-            Cliente
-        </a>
-        <a href="{{ route('proyectos.index') }}" class="inline-flex items-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
-            <x-icon name="plus" class="h-4 w-4" />
-            Proyecto
-        </a>
-    </x-slot>
-
-    <div class="space-y-6">
         {{--
             Tarjetas de métricas — "Pagos pendientes"/"Ingresos mensuales" son
             admin-only (brief: "los usuarios no deben tener acceso a

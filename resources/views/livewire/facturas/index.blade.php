@@ -8,9 +8,10 @@
     original): Livewire full-page solo rastrea (wire:id) el HTML que ESTA
     vista devuelve directamente, no el layout completo:
 
-    1. Cualquier <x-slot name="search">/<x-slot name="actions"> vive FUERA
-       del wire:id (terminan dentro de <x-app-header>). Por eso el buscador y
-       "+ Factura" están DENTRO del <div> raíz de abajo.
+    1. El buscador y "Factura" (además de moneda/Reporte PDF/Cotizador, solo
+       en la pestaña Ingresos) viven dentro de <x-page-header>, que a su vez
+       vive DENTRO del <div> raíz de abajo — ver
+       resources/views/components/page-header.blade.php.
     2. Los bloques @if de los modales (FacturaModal, ExpenseModal, y los dos
        de confirmar eliminación) deben vivir DENTRO del único <div> raíz.
 
@@ -19,10 +20,44 @@
     visualmente en /browse que agregar/quitar fila y el total en vivo
     reaccionan de verdad en el DOM, no solo en Livewire::test(...)->html().
 --}}
-<x-slot name="title">Finanzas</x-slot>
-<x-slot name="subtitle">Ingresos, egresos y reportes de Esbozo</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Finanzas" subtitle="Ingresos, egresos y reportes de Esbozo">
+        @if ($tab === 'ingresos')
+            <x-slot name="search">
+                <div class="relative">
+                    <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                    <input
+                        type="search"
+                        wire:model.live.debounce.400ms="search"
+                        placeholder="Buscar facturas..."
+                        class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500/30"
+                    >
+                </div>
+            </x-slot>
+
+            <x-slot name="actions">
+                {{-- Toggle de divisa: USD/COP, solo de presentación (los montos
+                     se guardan siempre en USD). --}}
+                <div class="flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 p-1 text-xs font-semibold">
+                    <button type="button" wire:click="usarUsd" class="rounded-full px-3 py-1.5 {{ $moneda === 'USD' ? 'bg-primary-500 text-white' : 'text-gray-500 dark:text-gray-400' }}">USD</button>
+                    <button type="button" wire:click="usarCop" class="rounded-full px-3 py-1.5 {{ $moneda === 'COP' ? 'bg-primary-500 text-white' : 'text-gray-500 dark:text-gray-400' }}">COP</button>
+                </div>
+                <a href="{{ route('facturas.reporte.pdf') }}" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                    <x-icon name="download" class="h-3.5 w-3.5" />
+                    Reporte PDF
+                </a>
+                <button type="button" wire:click="abrirCotizador" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                    <x-icon name="calculator" class="h-3.5 w-3.5" />
+                    Cotizador
+                </button>
+                <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
+                    <x-icon name="plus" class="h-4 w-4" />
+                    Factura
+                </button>
+            </x-slot>
+        @endif
+    </x-page-header>
+
     {{-- Ingresos / Egresos / Reportes — Reportes es un link a su propia
          página (gráficas Chart.js independientes); Ingresos/Egresos son
          estados del mismo componente ($tab), ver docblock de la clase. --}}
@@ -56,39 +91,6 @@
     @endif
 
     @if ($tab === 'ingresos')
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar facturas..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500/30"
-            >
-        </div>
-
-        <div class="flex items-center gap-2">
-            {{-- Toggle de divisa: USD/COP, solo de presentación (los montos
-                 se guardan siempre en USD). --}}
-            <div class="flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 p-1 text-xs font-semibold">
-                <button type="button" wire:click="usarUsd" class="rounded-full px-3 py-1.5 {{ $moneda === 'USD' ? 'bg-primary-500 text-white' : 'text-gray-500 dark:text-gray-400' }}">USD</button>
-                <button type="button" wire:click="usarCop" class="rounded-full px-3 py-1.5 {{ $moneda === 'COP' ? 'bg-primary-500 text-white' : 'text-gray-500 dark:text-gray-400' }}">COP</button>
-            </div>
-            <a href="{{ route('facturas.reporte.pdf') }}" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
-                <x-icon name="download" class="h-3.5 w-3.5" />
-                Reporte PDF
-            </a>
-            <button type="button" wire:click="abrirCotizador" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
-                <x-icon name="calculator" class="h-3.5 w-3.5" />
-                Cotizador
-            </button>
-            <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
-                <x-icon name="plus" class="h-4 w-4" />
-                Factura
-            </button>
-        </div>
-    </div>
-
     @if ($moneda === 'COP' && ! $tasaCambio)
         <p class="text-xs italic text-gray-400">Aún no hay un tipo de cambio sincronizado — mostrando USD mientras tanto.</p>
     @elseif ($moneda === 'COP')

@@ -55,22 +55,16 @@
 
             <livewire:sidebar />
 
-            @if (isset($title))
-                <x-app-header :title="$title" :subtitle="$subtitle ?? null">
-                    @isset($search)
-                        <x-slot name="search">{{ $search }}</x-slot>
-                    @endisset
-                    @isset($actions)
-                        <x-slot name="actions">{{ $actions }}</x-slot>
-                    @endisset
-                </x-app-header>
-            @elseif (isset($header))
-                <div class="px-6 sm:px-8 pt-8 pb-2 bg-surface dark:bg-surface-dark">
-                    <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">{{ $header }}</h1>
-                </div>
-            @endif
-
-            <main class="px-6 sm:px-8 pb-12">
+            {{--
+                Cada componente full-page renderiza su propio
+                <x-page-header> DENTRO de su <div> raíz (ver footgun
+                documentado en resources/views/livewire/clientes/index.blade.php)
+                — ya no se arma aquí un <x-app-header> con los <x-slot> de la
+                página, porque eso lo dejaba fuera del wire:id del
+                componente y cualquier wire:model/wire:click ahí adentro
+                quedaba muerto.
+            --}}
+            <main class="px-6 sm:px-8 py-8">
                 {{ $slot }}
             </main>
         </div>

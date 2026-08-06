@@ -9,31 +9,29 @@
     (checkbox, añadir, eliminar) también es reactivo y por lo tanto vive aquí,
     nunca en una <x-slot>.
 --}}
-<x-slot name="title">Información del proyecto</x-slot>
-<x-slot name="subtitle">Bienvenido de nuevo, información del proyecto.</x-slot>
-
-{{--
-    El mockup ("Mitos y caracteristicas de un proyecto.png") muestra el mismo
-    buscador del header que el Dashboard (contenido estático, sin
-    wire:model — igual que en Dashboard, seguro dentro de una <x-slot>).
-    Los botones "Añadir Nuevo cliente"/"Añadir Nuevo proyecto" del mockup NO
-    se reproducen aquí: abrirlos requeriría nueva funcionalidad en
-    App\Livewire\Proyectos\Ficha (no la tiene hoy) — ver pregunta en el
-    reporte de fidelidad en vez de inventarla.
---}}
-<x-slot name="search">
-    <form action="{{ route('proyectos.index') }}" method="GET" class="relative">
-        <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-        <input
-            type="search"
-            name="q"
-            placeholder="Buscar proyectos..."
-            class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
-        >
-    </form>
-</x-slot>
-
 <div class="space-y-6">
+    {{--
+        El mockup ("Mitos y caracteristicas de un proyecto.png") muestra el
+        mismo buscador del header que el Dashboard. Los botones "Añadir
+        Nuevo cliente"/"Añadir Nuevo proyecto" del mockup NO se reproducen
+        aquí: abrirlos requeriría nueva funcionalidad en
+        App\Livewire\Proyectos\Ficha (no la tiene hoy) — ver pregunta en el
+        reporte de fidelidad en vez de inventarla.
+    --}}
+    <x-page-header title="Información del proyecto" subtitle="Bienvenido de nuevo, información del proyecto.">
+        <x-slot name="search">
+            <form action="{{ route('proyectos.index') }}" method="GET" class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    name="q"
+                    placeholder="Buscar proyectos..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
+                >
+            </form>
+        </x-slot>
+    </x-page-header>
+
     <div class="flex items-center justify-between">
         <a href="{{ route('proyectos.index') }}" class="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
             <x-icon name="chevron-right" class="h-4 w-4 rotate-180" />
@@ -258,13 +256,16 @@
                 <div class="mt-2 space-y-1.5">
                     @forelse ($project->attachments as $adjunto)
                         <div wire:key="attachment-{{ $adjunto->id }}" class="flex items-center gap-2 rounded-lg border border-gray-100 dark:border-gray-700 px-3 py-2 text-sm">
-                            <a href="{{ route('proyectos.adjuntos.ver', $adjunto) }}" target="_blank" class="flex flex-1 min-w-0 items-center gap-2 truncate text-primary-500 hover:text-primary-600 dark:text-primary-400">
+                            <a href="{{ route('proyectos.adjuntos.ver', $adjunto) }}" target="_blank" class="flex flex-1 min-w-0 items-center gap-2 text-primary-500 hover:text-primary-600 dark:text-primary-400">
                                 @if ($adjunto->esImagen())
                                     <img src="{{ route('proyectos.adjuntos.ver', $adjunto) }}" alt="{{ $adjunto->original_name }}" class="h-8 w-8 shrink-0 rounded object-cover">
                                 @else
-                                    <x-icon name="document" class="h-4 w-4 shrink-0" />
+                                    <x-icon :name="match ($adjunto->tipoArchivo()) { 'pdf' => 'file-pdf', 'word' => 'file-word', 'excel' => 'file-excel', default => 'document' }" class="h-4 w-4 shrink-0" />
                                 @endif
-                                <span class="truncate">{{ $adjunto->original_name }}</span>
+                                <span class="min-w-0">
+                                    <span class="block truncate">{{ $adjunto->original_name }}</span>
+                                    <span class="block truncate text-xs font-normal text-gray-400 dark:text-gray-500">Añadido: {{ $adjunto->created_at->locale('es')->translatedFormat('d M Y, g:i a') }}</span>
+                                </span>
                             </a>
                             <a href="{{ route('proyectos.adjuntos.descargar', $adjunto) }}" class="shrink-0 text-gray-400 hover:text-primary-600 dark:hover:text-primary-400" aria-label="Descargar archivo">
                                 <x-icon name="download" class="h-4 w-4" />

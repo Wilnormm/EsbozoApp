@@ -39,4 +39,37 @@ class ClientContract extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    /**
+     * Mismo criterio que `App\Models\CardAttachment::esImagen()`.
+     */
+    public function esImagen(): bool
+    {
+        return $this->mime_type !== null && str_starts_with($this->mime_type, 'image/');
+    }
+
+    /**
+     * Mismo criterio que `App\Models\CardAttachment::tipoArchivo()` (brief:
+     * mockup de detalle de tarjeta — "debe tener el logo de PDF, Word,
+     * Excel...").
+     *
+     * @return 'imagen'|'pdf'|'word'|'excel'|'archivo'
+     */
+    public function tipoArchivo(): string
+    {
+        if ($this->esImagen()) {
+            return 'imagen';
+        }
+
+        $extension = strtolower(pathinfo($this->original_name, PATHINFO_EXTENSION));
+
+        return match (true) {
+            $this->mime_type === 'application/pdf' || $extension === 'pdf' => 'pdf',
+            in_array($this->mime_type, ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'], true)
+                || in_array($extension, ['doc', 'docx'], true) => 'word',
+            in_array($this->mime_type, ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], true)
+                || in_array($extension, ['xls', 'xlsx'], true) => 'excel',
+            default => 'archivo',
+        };
+    }
 }

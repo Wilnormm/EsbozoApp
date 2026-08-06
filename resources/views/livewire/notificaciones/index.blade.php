@@ -6,10 +6,8 @@
     Mockup de referencia: docs/referencia/Pantallas imagenes/Todas las
     notificaciones.png ("Resumen de alertas" / "Tareas y alertas").
 --}}
-<x-slot name="title">Resumen de alertas</x-slot>
-<x-slot name="subtitle">Tienes nuevas notificaciones</x-slot>
-
 <div class="space-y-6">
+    <x-page-header title="Resumen de alertas" subtitle="Tienes nuevas notificaciones" />
     <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 overflow-hidden">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
             <div class="flex items-center gap-4">

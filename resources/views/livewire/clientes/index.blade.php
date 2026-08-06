@@ -1,44 +1,39 @@
 {{--
     Full-page Livewire component: NO envolver con <x-app-layout> aquí (ver
     footgun de Fase 3 en .superpowers/sdd/progress.md). El layout se aplica
-    vía #[Layout('layouts.app')] en App\Livewire\Clientes\Index, que reenvía
-    automáticamente los <x-slot> de este archivo.
+    vía #[Layout('layouts.app')] en App\Livewire\Clientes\Index.
 
-    ⚠️ Footgun nuevo (Fase 4a): las <x-slot name="search">/<x-slot
-    name="actions"> se reenvían a `layouts.app` y terminan renderizadas
-    DENTRO de `<x-app-header>`, que vive FUERA del `wire:id` que Livewire le
-    asigna a este componente full-page (el wire:id solo envuelve el HTML que
-    este archivo devuelve directamente, es decir, el <div> de más abajo — no
-    el layout completo). Cualquier `wire:model`/`wire:click` puesto dentro de
-    esas <x-slot> queda fuera del árbol rastreado por Livewire y NO
-    reacciona (se comprobó en el navegador: 0 requests al escribir en el
-    buscador, wire:click de "crear" sin efecto aunque dispare una request).
-    Por eso el buscador y "Añadir Nuevo cliente" viven aquí abajo, dentro del
-    <div> rastreado, en vez de en esas <x-slot> (que solo sirven para
-    contenido ESTÁTICO, como el <a href> de búsqueda del Dashboard en Fase
-    3). Cualquier módulo futuro (Proyectos, Facturas) que necesite un
-    buscador/botón reactivo en el header debe seguir este mismo patrón.
+    ⚠️ Footgun nuevo (Fase 4a): el buscador y "Cliente" viven dentro de
+    <x-page-header>, que a su vez vive DENTRO del <div> raíz de este mismo
+    archivo — nunca en un <x-slot name="search">/<x-slot name="actions">
+    reenviado directo a layouts/app.blade.php, porque eso terminaba fuera
+    del `wire:id` que Livewire le asigna a este componente full-page y
+    cualquier `wire:model`/`wire:click` ahí adentro quedaba muerto (se
+    comprobó en el navegador: 0 requests al escribir en el buscador,
+    wire:click de "crear" sin efecto aunque dispare una request). Ver
+    docblock de resources/views/components/page-header.blade.php.
 --}}
-<x-slot name="title">Clientes</x-slot>
-<x-slot name="subtitle">Tabla de clientes con: Activo, Deuda y inactivos</x-slot>
-
 <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="relative">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-            <input
-                type="search"
-                wire:model.live.debounce.400ms="search"
-                placeholder="Buscar cliente..."
-                class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
-            >
-        </div>
+    <x-page-header title="Clientes" subtitle="Tabla de clientes con: Activo, Deuda y inactivos">
+        <x-slot name="search">
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                <input
+                    type="search"
+                    wire:model.live.debounce.400ms="search"
+                    placeholder="Buscar cliente..."
+                    class="w-full sm:w-72 rounded-full border border-gray-200 bg-gray-50 py-2 pl-9 pr-4 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:bg-gray-900 dark:focus:ring-primary-500"
+                >
+            </div>
+        </x-slot>
 
-        <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
-            <x-icon name="plus" class="h-4 w-4" />
-            Cliente
-        </button>
-    </div>
+        <x-slot name="actions">
+            <button type="button" wire:click="crear" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
+                <x-icon name="plus" class="h-4 w-4" />
+                Cliente
+            </button>
+        </x-slot>
+    </x-page-header>
 
     @if ($flashMessage)
         <div

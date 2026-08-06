@@ -15,10 +15,10 @@ class NotificationsDropdown extends Component
      * y el siguiente (brief: "agregar un sonido de notificación cuando
      * llega una notificación") — se inicializa en `mount()` con el conteo
      * actual para no sonar por no leídas que ya existían al cargar la
-     * página. Este componente se monta una sola vez en `x-app-header`
-     * (persiste entre navegaciones dentro de la SPA de Livewire) y ahora
-     * hace poll cada 30s (ver la vista) para poder detectar alerts nuevas
-     * sin depender de una recarga de página.
+     * página. Este componente se monta dentro de `x-page-header` en cada
+     * página (persiste entre navegaciones dentro de la SPA de Livewire) y
+     * ahora hace poll cada 30s (ver la vista) para poder detectar alerts
+     * nuevas sin depender de una recarga de página.
      */
     public int $noLeidasConocidas = 0;
 

@@ -6,11 +6,14 @@ use App\Models\BoardColumn;
 use App\Models\Card;
 use App\Models\CardActivityLog;
 use App\Models\CardAttachment;
+use App\Models\CardTask;
 use App\Models\Client;
 use App\Models\Label;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -22,11 +25,18 @@ use Livewire\WithFileUploads;
  * `editarTarjeta()`, pero se re-valida aquí también (una llamada directa a
  * este componente sin pasar por esos métodos no debe colarse).
  *
- * Tiene adjuntos e historial de actividad (mismo patrón que
- * `App\Livewire\Proyectos\Ficha` para proyectos) — solo visibles al editar
- * una tarjeta ya existente (`$cardId` no null), porque ambos dependen de que
- * la tarjeta ya tenga un id real. Sin hitos: eso sigue siendo exclusivo de
- * la gestión formal de proyectos.
+ * Tiene adjuntos, historial de actividad y checklist de "Tareas" (mismo
+ * patrón que `App\Livewire\Proyectos\Ficha` para proyectos, ver
+ * `App\Models\CardAttachment`/`CardActivityLog`/`CardTask`) — solo visibles
+ * al editar una tarjeta ya existente (`$cardId` no null), porque todos
+ * dependen de que la tarjeta ya tenga un id real. Sin hitos: eso sigue
+ * siendo exclusivo de la gestión formal de proyectos.
+ *
+ * `service` es un string suelto (slug del catálogo `App\Models\Service`, sin
+ * foreign key) — mismo criterio que `App\Livewire\Proyectos\ProyectoModal`
+ * (crearServicio() aquí es una copia deliberada de ese patrón).
+ * `orderDate`/`deliveryDate` separan "cuándo se pidió" de "para cuándo debe
+ * estar lista" (brief: mockup de detalle de tarjeta).
  */
 class TarjetaModal extends Component
 {
@@ -40,9 +50,22 @@ class TarjetaModal extends Component
 
     public string $description = '';
 
-    public string $dueDate = '';
+    /**
+     * Modo edición de la descripción — ver docblock de `mount()`.
+     */
+    public bool $editandoDescripcion = false;
+
+    public string $orderDate = '';
+
+    public string $deliveryDate = '';
 
     public string $clienteId = '';
+
+    public string $service = '';
+
+    public bool $mostrarFormNuevoServicio = false;
+
+    public string $nuevoServicioNombre = '';
 
     /** @var array<int, int> */
     public array $selectedUserIds = [];
@@ -68,29 +91,48 @@ class TarjetaModal extends Component
 
     public string $etiquetaHex = '';
 
+    public string $nuevaTareaDescripcion = '';
+
     #[Validate('nullable|file|max:10240')] // 10MB
     public $nuevoArchivo = null;
 
     public ?string $flashMessage = null;
 
-    public function mount(?int $cardId = null, ?int $boardColumnId = null): void
+    public function mount(?int $cardId = null, ?int $boardColumnId = null, bool $abrirEtiquetas = false, ?int $boardOwnerId = null): void
     {
         abort_if(auth()->user()->role !== 'admin', 403);
 
         $this->cardId = $cardId;
         $this->boardColumnId = $boardColumnId;
         $this->etiquetaColor = array_key_first(Label::colorOptions());
+        $this->mostrarFormEtiqueta = $abrirEtiquetas;
 
         if ($cardId) {
             $card = Card::with(['assignedUsers', 'labels'])->findOrFail($cardId);
             $this->boardColumnId = $card->board_column_id;
             $this->title = $card->title;
             $this->description = (string) $card->description;
-            $this->dueDate = $card->due_date?->format('Y-m-d') ?? '';
+            $this->orderDate = $card->order_date?->format('Y-m-d') ?? '';
+            $this->deliveryDate = $card->delivery_date?->format('Y-m-d') ?? '';
             $this->clienteId = $card->client_id ? (string) $card->client_id : '';
+            $this->service = (string) $card->service;
             $this->selectedUserIds = $card->assignedUsers->pluck('id')->all();
             $this->selectedLabelIds = $card->labels->pluck('id')->all();
+        } elseif ($boardOwnerId) {
+            // Tarjeta nueva creada desde el tablero de un empleado (brief:
+            // "Añadir tarjeta" en el pie de columna) — el tablero solo
+            // muestra tarjetas asignadas al dueño del tablero
+            // (`Index::boardColumnas()` filtra por `assignedUsers`), así que
+            // sin esto la tarjeta se crea pero desaparece de la vista al
+            // guardar (no tiene a nadie asignado todavía).
+            $this->selectedUserIds = [$boardOwnerId];
         }
+
+        // Brief: mockup de detalle de tarjeta — "Descripción" se muestra en
+        // modo lectura (con "Ver más"/botón "Editar") cuando ya tiene
+        // contenido; una tarjeta nueva o sin descripción arranca
+        // directamente en modo edición porque no hay nada que "ver" todavía.
+        $this->editandoDescripcion = $this->description === '';
     }
 
     /**
@@ -107,6 +149,14 @@ class TarjetaModal extends Component
     public function clientesDisponibles(): Collection
     {
         return Client::query()->orderBy('name')->get(['id', 'name']);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function serviciosDisponibles(): array
+    {
+        return Service::labels();
     }
 
     /**
@@ -146,6 +196,33 @@ class TarjetaModal extends Component
     }
 
     /**
+     * @return Collection<int, CardTask>
+     */
+    public function tareas(): Collection
+    {
+        return $this->cardId
+            ? CardTask::where('card_id', $this->cardId)->orderBy('position')->get()
+            : collect();
+    }
+
+    /**
+     * Porcentaje 0-100 de tareas hechas — mismo cálculo que
+     * `App\Models\Card::progresoTareas()`, aquí sobre la colección ya
+     * cargada por `tareas()` para no repetir la consulta.
+     */
+    public function progresoTareas(): int
+    {
+        $tareas = $this->tareas();
+        $total = $tareas->count();
+
+        if ($total === 0) {
+            return 0;
+        }
+
+        return (int) round(($tareas->where('is_done', true)->count() / $total) * 100);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function rules(): array
@@ -154,8 +231,10 @@ class TarjetaModal extends Component
             'title' => ['required', 'string', 'max:255'],
             'boardColumnId' => ['required', 'exists:board_columns,id'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'dueDate' => ['nullable', 'date'],
+            'orderDate' => ['nullable', 'date'],
+            'deliveryDate' => ['nullable', 'date', 'after_or_equal:orderDate'],
             'clienteId' => ['nullable', 'exists:clients,id'],
+            'service' => ['nullable', Rule::in(array_keys($this->serviciosDisponibles()))],
             'selectedUserIds' => ['array'],
             'selectedUserIds.*' => ['exists:users,id'],
             'selectedLabelIds' => ['array', 'max:3'],
@@ -171,8 +250,42 @@ class TarjetaModal extends Component
         return [
             'title.required' => 'Escribe un título para la tarjeta.',
             'boardColumnId.required' => 'Elige una columna.',
+            'deliveryDate.after_or_equal' => 'La fecha de entrega no puede ser anterior a la de pedido.',
             'selectedLabelIds.max' => 'Una tarjeta admite máximo 3 etiquetas.',
         ];
+    }
+
+    /**
+     * Crea un servicio nuevo desde este mismo form (mismo patrón que
+     * `App\Livewire\Proyectos\ProyectoModal::crearServicio()`) y lo deja
+     * seleccionado de inmediato.
+     */
+    public function toggleFormNuevoServicio(): void
+    {
+        $this->mostrarFormNuevoServicio = ! $this->mostrarFormNuevoServicio;
+        $this->nuevoServicioNombre = '';
+    }
+
+    public function toggleEditarDescripcion(): void
+    {
+        $this->editandoDescripcion = ! $this->editandoDescripcion;
+    }
+
+    public function crearServicio(): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        $this->validate([
+            'nuevoServicioNombre' => ['required', 'string', 'max:255'],
+        ], [
+            'nuevoServicioNombre.required' => 'Escribe el nombre del nuevo servicio.',
+        ]);
+
+        $servicio = Service::crearDesdeNombre($this->nuevoServicioNombre);
+
+        $this->service = $servicio->slug;
+        $this->nuevoServicioNombre = '';
+        $this->mostrarFormNuevoServicio = false;
     }
 
     /**
@@ -291,6 +404,55 @@ class TarjetaModal extends Component
         }
     }
 
+    /**
+     * Agrega un ítem al checklist "Tareas" — solo disponible al editar una
+     * tarjeta ya existente (necesita un `card_id` real).
+     */
+    public function agregarTarea(): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        $this->validate([
+            'nuevaTareaDescripcion' => ['required', 'string', 'max:255'],
+        ], [
+            'nuevaTareaDescripcion.required' => 'Escribe la tarea.',
+        ]);
+
+        if (! $this->cardId) {
+            return;
+        }
+
+        $siguientePosicion = ((int) CardTask::where('card_id', $this->cardId)->max('position')) + 1;
+
+        CardTask::create([
+            'card_id' => $this->cardId,
+            'description' => $this->nuevaTareaDescripcion,
+            'position' => $siguientePosicion,
+        ]);
+
+        $this->nuevaTareaDescripcion = '';
+    }
+
+    public function toggleTarea(int $taskId): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        $tarea = CardTask::where('card_id', $this->cardId)->find($taskId);
+
+        if (! $tarea) {
+            return;
+        }
+
+        $tarea->update(['is_done' => ! $tarea->is_done]);
+    }
+
+    public function eliminarTarea(int $taskId): void
+    {
+        abort_if(auth()->user()->role !== 'admin', 403);
+
+        CardTask::where('card_id', $this->cardId)->where('id', $taskId)->delete();
+    }
+
     public function subirArchivo(): void
     {
         abort_if(auth()->user()->role !== 'admin', 403);
@@ -348,9 +510,11 @@ class TarjetaModal extends Component
             [
                 'board_column_id' => $this->boardColumnId,
                 'client_id' => $this->clienteId !== '' ? $this->clienteId : null,
+                'service' => $this->service !== '' ? $this->service : null,
                 'title' => $this->title,
                 'description' => $this->description !== '' ? $this->description : null,
-                'due_date' => $this->dueDate !== '' ? $this->dueDate : null,
+                'order_date' => $this->orderDate !== '' ? $this->orderDate : null,
+                'delivery_date' => $this->deliveryDate !== '' ? $this->deliveryDate : null,
             ]
         );
 
@@ -374,6 +538,8 @@ class TarjetaModal extends Component
         return view('livewire.tablero.tarjeta-modal', [
             'attachments' => $this->attachments(),
             'historial' => $this->historial(),
+            'tareas' => $this->tareas(),
+            'progresoTareas' => $this->progresoTareas(),
         ]);
     }
 }

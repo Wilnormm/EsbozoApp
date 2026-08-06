@@ -135,6 +135,24 @@
             <path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
             <path d="M13 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
             @break
+        @case('file-pdf')
+            {{-- Adjuntos: variante del ícono "document" con la etiqueta del
+                 tipo de archivo (brief: mockup de detalle de tarjeta —
+                 "debe tener el logo de PDF, Word, Excel..."). --}}
+            <path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M13 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <text x="12" y="18.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">PDF</text>
+            @break
+        @case('file-word')
+            <path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M13 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <text x="12" y="18.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">DOC</text>
+            @break
+        @case('file-excel')
+            <path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M13 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <text x="12" y="18.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">XLS</text>
+            @break
         @case('eye')
             <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
             <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6" />
@@ -156,6 +174,15 @@
             <rect x="5" y="3" width="14" height="18" rx="2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
             <path d="M8 7h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             <path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            @break
+        @case('dots')
+            {{-- Menú "..." (más opciones) de tarjetas/columnas del tablero --}}
+            <path d="M6 12h.01M12 12h.01M18 12h.01" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+            @break
+        @case('tag')
+            {{-- "Editar o crear etiqueta" en la cara de una tarjeta del tablero --}}
+            <path d="M12.6 3H5a1 1 0 00-1 1v7.6a1 1 0 00.3.7l8.8 8.8a1 1 0 001.4 0l6.6-6.6a1 1 0 000-1.4l-8.8-8.8a1 1 0 00-.7-.3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <circle cx="8.5" cy="8.5" r="1.4" stroke="currentColor" stroke-width="1.6" />
             @break
     @endswitch
 </svg>
