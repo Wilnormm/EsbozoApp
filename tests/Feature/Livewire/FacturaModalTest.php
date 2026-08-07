@@ -64,6 +64,8 @@ class FacturaModalTest extends TestCase
         $user = User::factory()->create();
         $client = Client::factory()->create([
             'name' => 'Estudio Horizonte',
+            'identification_number' => '900.123.456-1',
+            'address' => 'Calle 9 #80F - 14',
             'phone' => '555-0199',
             'email' => 'contacto@horizonte.com',
             'country' => 'Chile',
@@ -73,9 +75,31 @@ class FacturaModalTest extends TestCase
             ->test(FacturaModal::class)
             ->set('clientId', $client->id)
             ->assertSet('clientName', 'Estudio Horizonte')
+            ->assertSet('clientTaxId', '900.123.456-1')
+            ->assertSet('clientAddress', 'Calle 9 #80F - 14')
             ->assertSet('clientPhone', '555-0199')
             ->assertSet('clientEmail', 'contacto@horizonte.com')
             ->assertSet('clientCountry', 'Chile');
+    }
+
+    public function test_guardar_saves_the_client_address_from_the_form(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(FacturaModal::class)
+            ->set('clientId', $client->id)
+            ->set('clientAddress', 'Avenida Siempre Viva 742')
+            ->set('items.0.description', 'Servicio')
+            ->set('items.0.quantity', '1')
+            ->set('items.0.unit_price', '100')
+            ->call('guardar');
+
+        $this->assertDatabaseHas('invoices', [
+            'client_id' => $client->id,
+            'client_address' => 'Avenida Siempre Viva 742',
+        ]);
     }
 
     public function test_crea_una_factura_con_items_y_dispara_el_evento_de_guardado(): void

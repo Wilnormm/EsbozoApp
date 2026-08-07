@@ -34,6 +34,12 @@
             margin-left: 10px;
             vertical-align: middle;
         }
+        .header .brand .company-info {
+            margin-top: 6px;
+            font-size: 10px;
+            line-height: 1.5;
+            color: #6b7280;
+        }
         .header .meta {
             display: table-cell;
             text-align: right;
@@ -134,6 +140,12 @@
         <div class="brand">
             <img class="box" src="{{ public_path('images/logo-icon.svg') }}" alt="Esbozo">
             <span class="wordmark">ESBOZO</span>
+            <div class="company-info">
+                RUT 901729079<br>
+                Calle 9 #80F – 14<br>
+                Bogotá – Colombia<br>
+                +57 322 8240828
+            </div>
         </div>
         <div class="meta">
             <div class="code">#{{ $invoice->code }}</div>
@@ -204,7 +216,7 @@
     </div>
 
     <div class="footer">
-        Esbozo — Agencia de diseño &middot; Documento generado automáticamente, no requiere firma.
+        Esbozo — Agencia de diseño
     </div>
 </body>
 </html>

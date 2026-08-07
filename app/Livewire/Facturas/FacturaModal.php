@@ -39,6 +39,8 @@ class FacturaModal extends Component
 
     public string $clientTaxId = '';
 
+    public string $clientAddress = '';
+
     public string $clientPhone = '';
 
     public string $clientEmail = '';
@@ -95,6 +97,7 @@ class FacturaModal extends Component
         $this->clientId = $invoice->client_id;
         $this->clientName = $invoice->client_name;
         $this->clientTaxId = $invoice->client_tax_id;
+        $this->clientAddress = (string) $invoice->client_address;
         $this->clientPhone = $invoice->client_phone;
         $this->clientEmail = $invoice->client_email;
         $this->clientCountry = $invoice->client_country;
@@ -158,9 +161,9 @@ class FacturaModal extends Component
 
     /**
      * Al elegir un cliente existente, precarga sus datos disponibles en los
-     * campos snapshot (editables) — `tax_id`/`address`/`city` no existen en
-     * `Client` (solo se capturan en la factura), así que quedan intactos
-     * para que el usuario los complete a mano.
+     * campos snapshot (editables) — incluyendo número de identificación
+     * (`Client::identification_number`) y dirección (`Client::address`),
+     * que antes había que escribir a mano en cada factura.
      */
     public function updatedClientId($value): void
     {
@@ -175,6 +178,8 @@ class FacturaModal extends Component
         }
 
         $this->clientName = $client->name;
+        $this->clientTaxId = (string) $client->identification_number;
+        $this->clientAddress = (string) $client->address;
         $this->clientPhone = $client->phone;
         $this->clientEmail = $client->email;
         $this->clientCountry = $client->country;
@@ -274,6 +279,7 @@ class FacturaModal extends Component
             'clientId' => ['required', Rule::exists('clients', 'id')],
             'clientName' => ['nullable', 'string', 'max:255'],
             'clientTaxId' => ['nullable', 'string', 'max:100'],
+            'clientAddress' => ['nullable', 'string', 'max:255'],
             'clientPhone' => ['nullable', 'string', 'max:50'],
             'clientEmail' => ['nullable', 'email', 'max:255'],
             'clientCountry' => ['nullable', 'string', 'max:255'],
@@ -314,17 +320,17 @@ class FacturaModal extends Component
     {
         $this->validate();
 
-        // Dirección/ciudad ya NO se piden en este form — se toman siempre
-        // del registro del cliente (brief: "ese dato ya está registrado al
-        // crear al cliente... tomar el dato desde el registro del
-        // cliente"), incluso al editar una factura ya existente.
+        // Ciudad sigue sin pedirse en este form — se toma siempre del
+        // registro del cliente (brief original: "ese dato ya está
+        // registrado al crear al cliente"). Dirección sí es un campo del
+        // form (precargado por updatedClientId(), editable a mano).
         $client = Client::find($this->clientId);
 
         $attributes = [
             'client_id' => $this->clientId,
             'client_name' => $this->clientName,
             'client_tax_id' => $this->clientTaxId,
-            'client_address' => $client?->address,
+            'client_address' => $this->clientAddress !== '' ? $this->clientAddress : null,
             'client_city' => $client?->city,
             'client_phone' => $this->clientPhone,
             'client_email' => $this->clientEmail,

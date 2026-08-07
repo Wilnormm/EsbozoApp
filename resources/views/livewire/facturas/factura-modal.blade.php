@@ -77,14 +77,15 @@
                         @error('clientTaxId') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                     </div>
                     {{--
-                        Dirección/ciudad ya NO se piden aquí (brief: "ese
-                        dato ya está registrado al crear al cliente... tomar
-                        el dato desde el registro del cliente") — se toman
-                        de Client::address/Client::city al guardar. País
-                        sube para no quedar separado de Nombre/Nro
-                        identificación por Teléfono/Correo (brief: "sube
-                        país y baja teléfono y correo electrónico").
+                        Ciudad sigue sin pedirse aquí — se toma de
+                        Client::city al guardar. Dirección sí se pide y se
+                        precarga sola al elegir cliente (updatedClientId()).
                     --}}
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Dirección</label>
+                        <input type="text" wire:model="clientAddress" placeholder="Calle 9 #80F - 14" class="mt-1.5 w-full rounded-xl border-gray-200 text-sm focus:border-primary-400 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:ring-primary-500">
+                        @error('clientAddress') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">País</label>
                         <input type="text" wire:model="clientCountry" placeholder="Colombia" class="mt-1.5 w-full rounded-xl border-gray-200 text-sm focus:border-primary-400 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-primary-500 dark:focus:ring-primary-500">
