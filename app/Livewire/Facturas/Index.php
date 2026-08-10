@@ -7,7 +7,9 @@ use App\Models\Client;
 use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\OutOfPocketExpense;
 use App\Models\PayrollPayment;
+use App\Models\RecurringIncome;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -110,6 +112,23 @@ class Index extends Component
     public string $egresoMesFiltro = '';
 
     /**
+     * Filtros nuevos del rediseño de Egresos (mockup: categoría, responsable/
+     * proveedor, forma de pago, estado) — reactivos sobre la tabla
+     * "Histórico de egresos", independientes de año/mes de arriba.
+     */
+    #[Url(as: 'e_categoria', except: '')]
+    public string $egresoCategoriaFiltro = '';
+
+    #[Url(as: 'e_proveedor', except: '')]
+    public string $egresoProveedorFiltro = '';
+
+    #[Url(as: 'e_metodo', except: '')]
+    public string $egresoMetodoFiltro = '';
+
+    #[Url(as: 'e_estado', except: '')]
+    public string $egresoEstadoFiltro = '';
+
+    /**
      * Modo del resumen combinado "Egresos + Nómina" (brief: "sumar egresos y
      * nóminas en un apartado diferente... que se pueda filtrar por mes e
      * histórico"): 'mes' usa el mes de referencia de egresos (arriba),
@@ -162,6 +181,39 @@ class Index extends Component
     public bool $showExpenseDeleteModal = false;
 
     public ?int $deletingExpenseId = null;
+
+    /**
+     * Modales de la pestaña "Clientes fijos" — mismo patrón mini-CRUD que
+     * showExpenseModal/showExpenseDeleteModal de arriba.
+     */
+    public bool $showRecurringIncomeModal = false;
+
+    public ?int $editingRecurringIncomeId = null;
+
+    public int $recurringIncomeFormNonce = 0;
+
+    public bool $showRecurringIncomeDeleteModal = false;
+
+    public ?int $deletingRecurringIncomeId = null;
+
+    public bool $showOutOfPocketModal = false;
+
+    public ?int $editingOutOfPocketId = null;
+
+    public int $outOfPocketFormNonce = 0;
+
+    public bool $showOutOfPocketDeleteModal = false;
+
+    public ?int $deletingOutOfPocketId = null;
+
+    /**
+     * Buscador de la pestaña "Clientes fijos" (filtra "Ingresos mensuales
+     * fijos" por nombre de cliente) — propiedad propia, NO reutiliza
+     * `$search` de Ingresos: son pestañas distintas del mismo componente y
+     * cambiar de pestaña no debe arrastrar un texto de búsqueda ajeno.
+     */
+    #[Url(as: 'cf_q', except: '')]
+    public string $clientesFijosSearch = '';
 
     public ?string $flashMessage = null;
 
@@ -300,9 +352,29 @@ class Index extends Component
         $this->resetPage('egresosPage');
     }
 
+    public function updatedEgresoCategoriaFiltro(): void
+    {
+        $this->resetPage('egresosPage');
+    }
+
+    public function updatedEgresoProveedorFiltro(): void
+    {
+        $this->resetPage('egresosPage');
+    }
+
+    public function updatedEgresoMetodoFiltro(): void
+    {
+        $this->resetPage('egresosPage');
+    }
+
+    public function updatedEgresoEstadoFiltro(): void
+    {
+        $this->resetPage('egresosPage');
+    }
+
     public function limpiarFiltrosEgresos(): void
     {
-        $this->reset(['egresoAnioFiltro', 'egresoMesFiltro']);
+        $this->reset(['egresoAnioFiltro', 'egresoMesFiltro', 'egresoCategoriaFiltro', 'egresoProveedorFiltro', 'egresoMetodoFiltro', 'egresoEstadoFiltro']);
         $this->resetPage('egresosPage');
     }
 
@@ -324,6 +396,11 @@ class Index extends Component
     public function verEgresos(): void
     {
         $this->tab = 'egresos';
+    }
+
+    public function verClientesFijos(): void
+    {
+        $this->tab = 'clientes_fijos';
     }
 
     public function usarUsd(): void
@@ -585,6 +662,115 @@ class Index extends Component
         $this->flashMessage = 'Egreso eliminado correctamente.';
     }
 
+    public function crearIngresoFijo(): void
+    {
+        $this->editingRecurringIncomeId = null;
+        $this->recurringIncomeFormNonce++;
+        $this->showRecurringIncomeModal = true;
+    }
+
+    public function editarIngresoFijo(int $recurringIncomeId): void
+    {
+        $this->editingRecurringIncomeId = $recurringIncomeId;
+        $this->recurringIncomeFormNonce++;
+        $this->showRecurringIncomeModal = true;
+    }
+
+    #[On('ingreso-fijo-guardado')]
+    public function onIngresoFijoGuardado(): void
+    {
+        $this->showRecurringIncomeModal = false;
+        $this->editingRecurringIncomeId = null;
+        $this->flashMessage = 'Ingreso fijo guardado correctamente.';
+    }
+
+    #[On('cerrar-modal-ingreso-fijo')]
+    public function cerrarModalIngresoFijo(): void
+    {
+        $this->showRecurringIncomeModal = false;
+        $this->editingRecurringIncomeId = null;
+    }
+
+    public function confirmarEliminarIngresoFijo(int $recurringIncomeId): void
+    {
+        $this->deletingRecurringIncomeId = $recurringIncomeId;
+        $this->showRecurringIncomeDeleteModal = true;
+    }
+
+    public function cancelarEliminarIngresoFijo(): void
+    {
+        $this->showRecurringIncomeDeleteModal = false;
+        $this->deletingRecurringIncomeId = null;
+    }
+
+    public function eliminarIngresoFijo(): void
+    {
+        if ($this->deletingRecurringIncomeId) {
+            RecurringIncome::find($this->deletingRecurringIncomeId)?->delete();
+        }
+
+        $this->showRecurringIncomeDeleteModal = false;
+        $this->deletingRecurringIncomeId = null;
+        $this->flashMessage = 'Ingreso fijo eliminado correctamente.';
+    }
+
+    public function crearAportePersonal(): void
+    {
+        $this->editingOutOfPocketId = null;
+        $this->outOfPocketFormNonce++;
+        $this->showOutOfPocketModal = true;
+    }
+
+    public function editarAportePersonal(int $outOfPocketExpenseId): void
+    {
+        $this->editingOutOfPocketId = $outOfPocketExpenseId;
+        $this->outOfPocketFormNonce++;
+        $this->showOutOfPocketModal = true;
+    }
+
+    #[On('aporte-personal-guardado')]
+    public function onAportePersonalGuardado(): void
+    {
+        $this->showOutOfPocketModal = false;
+        $this->editingOutOfPocketId = null;
+        $this->flashMessage = 'Aporte guardado correctamente.';
+    }
+
+    #[On('cerrar-modal-aporte-personal')]
+    public function cerrarModalAportePersonal(): void
+    {
+        $this->showOutOfPocketModal = false;
+        $this->editingOutOfPocketId = null;
+    }
+
+    public function confirmarEliminarAportePersonal(int $outOfPocketExpenseId): void
+    {
+        $this->deletingOutOfPocketId = $outOfPocketExpenseId;
+        $this->showOutOfPocketDeleteModal = true;
+    }
+
+    public function cancelarEliminarAportePersonal(): void
+    {
+        $this->showOutOfPocketDeleteModal = false;
+        $this->deletingOutOfPocketId = null;
+    }
+
+    /**
+     * Scoped por `auth()->id()`: un admin nunca elimina el aporte de otro,
+     * ni pasando un id ajeno a mano (mismo criterio que `RecurringIncomeModal`
+     * al editar).
+     */
+    public function eliminarAportePersonal(): void
+    {
+        if ($this->deletingOutOfPocketId) {
+            OutOfPocketExpense::where('user_id', auth()->id())->find($this->deletingOutOfPocketId)?->delete();
+        }
+
+        $this->showOutOfPocketDeleteModal = false;
+        $this->deletingOutOfPocketId = null;
+        $this->flashMessage = 'Aporte eliminado correctamente.';
+    }
+
     /**
      * @return Builder<Invoice>
      */
@@ -716,6 +902,93 @@ class Index extends Component
     }
 
     /**
+     * Mismos filtros que `ingresosPagadasQuery()` pero para facturas AÚN NO
+     * cobradas (pendiente/vencida/en_progreso) — alimenta la tarjeta
+     * "Pendiente por cobrar". `anulada`/`borrador` quedan fuera a propósito:
+     * no representan dinero que la agencia esté esperando cobrar.
+     *
+     * @return Builder<Invoice>
+     */
+    private function ingresosPendientesQuery(): Builder
+    {
+        $query = Invoice::whereIn('status', ['pendiente', 'vencida', 'en_progreso']);
+
+        if ($this->clienteId !== '') {
+            $query->where('client_id', $this->clienteId);
+        }
+
+        if ($this->monedaFiltro !== '') {
+            $query->where('currency', $this->monedaFiltro);
+        }
+
+        if ($this->anioFiltro !== '') {
+            $query->whereYear('issue_date', $this->anioFiltro);
+        }
+
+        if ($this->mesFiltro !== '') {
+            $query->whereMonth('issue_date', $this->mesFiltro);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Segunda fila de métricas de Ingresos (brief: mockup con "Facturas
+     * vencidas / Cliente con mayor facturación / Promedio por factura /
+     * Mejor día de facturación / Tasa de cobranza") — a propósito una
+     * ventana FIJA de los últimos 30 días, no reactiva a los filtros de
+     * arriba (cliente/moneda/año/mes): son métricas de pulso reciente del
+     * negocio, no un desglose histórico filtrable como las tarjetas
+     * principales.
+     *
+     * @return array{
+     *     facturasVencidasCount: int, facturasVencidasMonto: float,
+     *     clienteTopNombre: ?string, clienteTopMonto: float,
+     *     promedioPorFactura: float,
+     *     mejorDiaFecha: ?Carbon, mejorDiaMonto: float,
+     *     tasaCobranza: float,
+     * }
+     */
+    private function ingresosSegundaFila(): array
+    {
+        $desde30Dias = now()->subDays(30)->startOfDay();
+
+        $vencidas = Invoice::where('status', 'vencida');
+
+        $clienteTop = Invoice::where('status', 'pagada')
+            ->selectRaw('client_name, SUM(total) as total_facturado')
+            ->groupBy('client_name')
+            ->orderByDesc('total_facturado')
+            ->first();
+
+        $pagadasCount = (int) Invoice::where('status', 'pagada')->count();
+        $pagadasMonto = (float) Invoice::where('status', 'pagada')->sum('total');
+
+        $pagadasUltimos30 = Invoice::where('status', 'pagada')->where('issue_date', '>=', $desde30Dias);
+        $mejorDia = $pagadasUltimos30->clone()
+            ->selectRaw('issue_date, SUM(total) as total_dia')
+            ->groupBy('issue_date')
+            ->orderByDesc('total_dia')
+            ->first();
+
+        $emitidasUltimos30 = (int) Invoice::whereIn('status', ['pagada', 'pendiente', 'vencida', 'en_progreso'])
+            ->where('issue_date', '>=', $desde30Dias)
+            ->count();
+        $pagadasCountUltimos30 = (int) $pagadasUltimos30->clone()->count();
+
+        return [
+            'facturasVencidasCount' => (int) $vencidas->clone()->count(),
+            'facturasVencidasMonto' => (float) $vencidas->clone()->sum('total'),
+            'clienteTopNombre' => $clienteTop?->client_name,
+            'clienteTopMonto' => (float) ($clienteTop?->total_facturado ?? 0),
+            'promedioPorFactura' => $pagadasCount > 0 ? round($pagadasMonto / $pagadasCount, 2) : 0.0,
+            'mejorDiaFecha' => $mejorDia?->issue_date,
+            'mejorDiaMonto' => (float) ($mejorDia?->total_dia ?? 0),
+            'tasaCobranza' => $emitidasUltimos30 > 0 ? round(($pagadasCountUltimos30 / $emitidasUltimos30) * 100, 1) : 0.0,
+        ];
+    }
+
+    /**
      * Mismo concepto que `ingresosMesReferencia()` pero para la pestaña
      * Egresos (`egresoAnioFiltro`/`egresoMesFiltro`, independientes de los
      * de Ingresos).
@@ -735,6 +1008,215 @@ class Index extends Component
         [$anio, $mes] = $this->egresosMesReferencia();
 
         return $this->mesesDisponibles()[$mes].' '.$anio;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function categoriasEgresoDisponibles(): array
+    {
+        return Expense::categorias();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function metodosPagoEgresoDisponibles(): array
+    {
+        return Expense::metodosPagoLabels();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function estadosEgresoDisponibles(): array
+    {
+        return Expense::estadosLabels();
+    }
+
+    /**
+     * Query base de la tabla "Histórico de egresos" — año/mes de referencia
+     * + los 4 filtros nuevos del mockup (categoría/proveedor/forma de pago/
+     * estado). A propósito NO alimenta las tarjetas/gráficas de arriba (ver
+     * docblock de `egresosSegundaFila()`): esos siempre representan el mes
+     * de referencia completo, sin importar qué esté filtrando la tabla.
+     *
+     * @return Builder<Expense>
+     */
+    private function egresosQuery(): Builder
+    {
+        return Expense::query()
+            ->when($this->egresoAnioFiltro !== '', fn ($q) => $q->whereYear('date', $this->egresoAnioFiltro))
+            ->when($this->egresoMesFiltro !== '', fn ($q) => $q->whereMonth('date', $this->egresoMesFiltro))
+            ->when($this->egresoCategoriaFiltro !== '', fn ($q) => $q->where('category', $this->egresoCategoriaFiltro))
+            ->when($this->egresoProveedorFiltro !== '', fn ($q) => $q->where('provider', 'like', '%'.$this->egresoProveedorFiltro.'%'))
+            ->when($this->egresoMetodoFiltro !== '', fn ($q) => $q->where('payment_method', $this->egresoMetodoFiltro))
+            ->when($this->egresoEstadoFiltro !== '', fn ($q) => $q->where('status', $this->egresoEstadoFiltro));
+    }
+
+    /**
+     * Segunda fila de métricas + gráficas de Egresos (brief: mockup con
+     * "Gastos operativos/Promedio diario/Proyección fin de mes/Variación vs
+     * mes anterior" + donut "Gasto por categoría" + "Top categorías" +
+     * "Fijos vs Variables") — todo calculado sobre el MES DE REFERENCIA
+     * completo (`egresosMesReferencia()`), sin los filtros de
+     * categoría/proveedor/método/estado (esos solo acotan la tabla de abajo,
+     * ver `egresosQuery()`).
+     *
+     * @param  array{0: Carbon, 1: Carbon}  $rangoMes
+     * @return array{
+     *     gastosOperativos: float, promedioDiario: float, proyeccionFinDeMes: float,
+     *     variacionVsMesAnterior: float,
+     *     categorias: array{labels: array<int, string>, values: array<int, float>, percentages: array<int, float>},
+     *     fijos: float, variables: float, fijosPct: float, variablesPct: float,
+     *     tendencia: array{labels: array<int, string>, values: array<int, float>},
+     * }
+     */
+    private function egresosSegundaFila(array $rangoMes, float $egresosDelMes): array
+    {
+        [$anioRef, $mesRef] = $this->egresosMesReferencia();
+
+        $porCategoria = Expense::query()
+            ->whereBetween('date', $rangoMes)
+            ->selectRaw('category, SUM(amount) as total')
+            ->groupBy('category')
+            ->orderByDesc('total')
+            ->get();
+
+        $categoriasLabels = Expense::categorias();
+        $labels = $porCategoria->map(fn ($fila) => $categoriasLabels[$fila->category] ?? $fila->category)->all();
+        $values = $porCategoria->map(fn ($fila) => (float) $fila->total)->all();
+        $percentages = $porCategoria->map(fn ($fila) => $egresosDelMes > 0 ? round(((float) $fila->total / $egresosDelMes) * 100, 1) : 0.0)->all();
+
+        $montoNominaCategoria = (float) ($porCategoria->firstWhere('category', 'nomina')?->total ?? 0);
+
+        $fijos = 0.0;
+        $variables = 0.0;
+        foreach ($porCategoria as $fila) {
+            if (Expense::categoriaEsFija($fila->category)) {
+                $fijos += (float) $fila->total;
+            } else {
+                $variables += (float) $fila->total;
+            }
+        }
+
+        // Proyección lineal simple: gasto diario promedio del mes de
+        // referencia extrapolado a los días totales de ese mes — solo tiene
+        // sentido para el mes EN CURSO (un mes ya cerrado no se "proyecta").
+        $esMesEnCurso = $anioRef === now()->year && $mesRef === now()->month;
+        $diasTranscurridos = $esMesEnCurso ? now()->day : Carbon::create($anioRef, $mesRef, 1)->daysInMonth;
+        $diasEnMes = Carbon::create($anioRef, $mesRef, 1)->daysInMonth;
+        $promedioDiario = $diasTranscurridos > 0 ? round($egresosDelMes / $diasTranscurridos, 2) : 0.0;
+        $proyeccionFinDeMes = $esMesEnCurso ? round($promedioDiario * $diasEnMes, 2) : $egresosDelMes;
+
+        $mesAnterior = Carbon::create($anioRef, $mesRef, 1)->subMonth();
+        $egresosMesAnterior = (float) Expense::query()
+            ->whereBetween('date', [$mesAnterior->copy()->startOfMonth(), $mesAnterior->copy()->endOfMonth()])
+            ->sum('amount');
+        $variacionVsMesAnterior = $egresosMesAnterior > 0
+            ? round((($egresosDelMes - $egresosMesAnterior) / $egresosMesAnterior) * 100, 1)
+            : ($egresosDelMes > 0 ? 100.0 : 0.0);
+
+        $tendenciaLabels = [];
+        $tendenciaValues = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $mes = Carbon::create($anioRef, $mesRef, 1)->subMonths($i);
+            $tendenciaLabels[] = $mes->locale('es')->translatedFormat('M Y');
+            $tendenciaValues[] = (float) Expense::query()
+                ->whereBetween('date', [$mes->copy()->startOfMonth(), $mes->copy()->endOfMonth()])
+                ->sum('amount');
+        }
+
+        return [
+            'gastosOperativos' => round($egresosDelMes - $montoNominaCategoria, 2),
+            'promedioDiario' => $promedioDiario,
+            'proyeccionFinDeMes' => $proyeccionFinDeMes,
+            'variacionVsMesAnterior' => $variacionVsMesAnterior,
+            'categorias' => ['labels' => $labels, 'values' => $values, 'percentages' => $percentages],
+            'fijos' => round($fijos, 2),
+            'variables' => round($variables, 2),
+            'fijosPct' => $egresosDelMes > 0 ? round(($fijos / $egresosDelMes) * 100, 1) : 0.0,
+            'variablesPct' => $egresosDelMes > 0 ? round(($variables / $egresosDelMes) * 100, 1) : 0.0,
+            'tendencia' => ['labels' => $tendenciaLabels, 'values' => $tendenciaValues],
+        ];
+    }
+
+    /**
+     * @return Collection<int, RecurringIncome>
+     */
+    private function ingresosFijos(): Collection
+    {
+        return RecurringIncome::with('client')
+            ->when($this->clientesFijosSearch !== '', fn ($q) => $q->whereHas(
+                'client',
+                fn ($q2) => $q2->where('name', 'like', '%'.$this->clientesFijosSearch.'%')
+            ))
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function empleadosNomina(): Collection
+    {
+        return User::where('status', 'activo')->where('is_bot', false)->orderBy('name')->get(['id', 'name', 'salary']);
+    }
+
+    /**
+     * @return Collection<int, OutOfPocketExpense>
+     */
+    private function aportesPersonales(): Collection
+    {
+        return OutOfPocketExpense::where('user_id', auth()->id())->orderBy('id')->get();
+    }
+
+    /**
+     * Estadísticas de la pestaña "Clientes fijos" (mockup: 6 tarjetas +
+     * comparativa de cobertura + donut) — "Ingreso fijo mensual" es un
+     * presupuesto mantenido a mano (`RecurringIncome`), NO lo ya facturado
+     * (`Invoice`). "Gastos operativos" reutiliza EXACTAMENTE el mismo
+     * cálculo que la pestaña Egresos para el mes calendario actual (ver
+     * `egresosSegundaFila()`), para no mantener dos fuentes de verdad del
+     * mismo número. "Aporte de {admin}" está scoped a `auth()->id()`: cada
+     * admin ve/gestiona solo lo que ÉL cubrió de su bolsillo.
+     *
+     * @return array{
+     *     ingresoFijoMensual: float, nominaActual: float, gastosOperativos: float, aportePersonal: float,
+     *     totalOperativo: float, totalReal: float, balanceOperativo: float, balanceReal: float,
+     *     coberturaOperativa: float, coberturaReal: float,
+     *     nominaPct: float, operativosPct: float, aportePct: float,
+     * }
+     */
+    private function clientesFijosStats(): array
+    {
+        $ingresoFijoMensual = (float) RecurringIncome::sum('amount');
+        $nominaActual = (float) User::where('status', 'activo')->where('is_bot', false)->sum('salary');
+
+        $rangoMesActual = $this->rangoDelMes(now()->year, now()->month);
+        $egresosDelMesActual = (float) Expense::whereBetween('date', $rangoMesActual)->sum('amount');
+        $gastosOperativos = $this->egresosSegundaFila($rangoMesActual, $egresosDelMesActual)['gastosOperativos'];
+
+        $aportePersonal = (float) OutOfPocketExpense::where('user_id', auth()->id())->sum('amount');
+
+        $totalOperativo = round($nominaActual + $gastosOperativos, 2);
+        $totalReal = round($totalOperativo + $aportePersonal, 2);
+
+        return [
+            'ingresoFijoMensual' => $ingresoFijoMensual,
+            'nominaActual' => $nominaActual,
+            'gastosOperativos' => $gastosOperativos,
+            'aportePersonal' => $aportePersonal,
+            'totalOperativo' => $totalOperativo,
+            'totalReal' => $totalReal,
+            'balanceOperativo' => round($ingresoFijoMensual - $totalOperativo, 2),
+            'balanceReal' => round($ingresoFijoMensual - $totalReal, 2),
+            'coberturaOperativa' => $totalOperativo > 0 ? round(($ingresoFijoMensual / $totalOperativo) * 100, 1) : 0.0,
+            'coberturaReal' => $totalReal > 0 ? round(($ingresoFijoMensual / $totalReal) * 100, 1) : 0.0,
+            'nominaPct' => $totalReal > 0 ? round(($nominaActual / $totalReal) * 100, 1) : 0.0,
+            'operativosPct' => $totalReal > 0 ? round(($gastosOperativos / $totalReal) * 100, 1) : 0.0,
+            'aportePct' => $totalReal > 0 ? round(($aportePersonal / $totalReal) * 100, 1) : 0.0,
+        ];
     }
 
     public function render()
@@ -768,6 +1250,11 @@ class Index extends Component
             ->whereBetween('issue_date', $this->rangoDelMes(...$this->ingresosMesReferencia()))
             ->sum('total');
 
+        $pendientePorCobrar = (float) $this->ingresosPendientesQuery()->sum('total');
+        $pendienteCount = (int) $this->ingresosPendientesQuery()->count();
+        $pagadasCount = (int) $this->ingresosPagadasQuery()->count();
+        $segundaFilaIngresos = $this->ingresosSegundaFila();
+
         $rangoEgresosMes = $this->rangoDelMes(...$this->egresosMesReferencia());
 
         $egresosTotales = (float) Expense::sum('amount');
@@ -776,25 +1263,35 @@ class Index extends Component
             ->whereBetween('date', $rangoEgresosMes)
             ->sum('amount');
 
-        $egresosRecientes = Expense::query()
-            ->whereBetween('date', $rangoEgresosMes)
-            ->orderByDesc('date')
-            ->get();
+        $segundaFilaEgresos = $this->egresosSegundaFila($rangoEgresosMes, $egresosDelMes);
 
         // Histórico completo de egresos (brief: "crea un listado de facturas
         // de egresos en la sección de egresos"), ahora filtrable por año/mes
-        // (brief: "crear un filtro por mes en egresos y nóminas") —
-        // $egresosRecientes de arriba solo muestra el mes de referencia; esta
-        // tabla paginada es la forma de ver/editar/eliminar egresos de
-        // cualquier período. Nombre de página propio (`egresosPage`) porque
-        // este mismo componente también pagina la tabla de facturas con el
-        // parámetro `page` por defecto.
-        $expenses = Expense::query()
-            ->when($this->egresoAnioFiltro !== '', fn ($q) => $q->whereYear('date', $this->egresoAnioFiltro))
-            ->when($this->egresoMesFiltro !== '', fn ($q) => $q->whereMonth('date', $this->egresoMesFiltro))
+        // + categoría/proveedor/forma de pago/estado (mockup de Egresos) —
+        // tabla paginada, forma de ver/editar/eliminar egresos de cualquier
+        // período. Nombre de página propio (`egresosPage`) porque este mismo
+        // componente también pagina la tabla de facturas con el parámetro
+        // `page` por defecto.
+        $expenses = $this->egresosQuery()
             ->orderByDesc('date')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'egresosPage');
+
+        // Pestaña "Clientes fijos" (mockup: dashboard de ingresos fijos vs
+        // gastos fijos) — solo se calcula cuando esa pestaña está activa,
+        // para no pagar el costo de las queries agregadas en cada render de
+        // Ingresos/Egresos.
+        $ingresosFijos = collect();
+        $empleadosNomina = collect();
+        $aportesPersonales = collect();
+        $clientesFijosStats = null;
+
+        if ($this->tab === 'clientes_fijos') {
+            $ingresosFijos = $this->ingresosFijos();
+            $empleadosNomina = $this->empleadosNomina();
+            $aportesPersonales = $this->aportesPersonales();
+            $clientesFijosStats = $this->clientesFijosStats();
+        }
 
         // Resumen de nómina solo para admin (brief: "en egresos debe estar
         // el apartado de nómina" — pero la nómina sigue siendo admin-only,
@@ -821,10 +1318,18 @@ class Index extends Component
             'ingresosTotales' => $ingresosTotales,
             'ingresosDelMes' => $ingresosDelMes,
             'ingresosActualizadoHace' => $ingresosActualizadoHace,
+            'pendientePorCobrar' => $pendientePorCobrar,
+            'pendienteCount' => $pendienteCount,
+            'pagadasCount' => $pagadasCount,
+            'segundaFilaIngresos' => $segundaFilaIngresos,
             'egresosTotales' => $egresosTotales,
             'egresosDelMes' => $egresosDelMes,
-            'egresosRecientes' => $egresosRecientes,
+            'segundaFilaEgresos' => $segundaFilaEgresos,
             'expenses' => $expenses,
+            'ingresosFijos' => $ingresosFijos,
+            'empleadosNomina' => $empleadosNomina,
+            'aportesPersonales' => $aportesPersonales,
+            'clientesFijosStats' => $clientesFijosStats,
             'nominaMensualEstimada' => $nominaMensualEstimada,
             'nominaPagadaEsteMes' => $nominaPagadaEsteMes,
             'totalCombinadoGastos' => $totalCombinadoGastos,

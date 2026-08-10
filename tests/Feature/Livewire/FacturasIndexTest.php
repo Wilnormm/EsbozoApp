@@ -8,7 +8,9 @@ use App\Models\Client;
 use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\OutOfPocketExpense;
 use App\Models\PayrollPayment;
+use App\Models\RecurringIncome;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -526,12 +528,12 @@ class FacturasIndexTest extends TestCase
         Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('verEgresos')
-            ->assertSee('Nómina mensual estimada');
+            ->assertSee('Nómina pagada/estimada');
 
         Livewire::actingAs($user)
             ->test(Index::class)
             ->call('verEgresos')
-            ->assertDontSee('Nómina mensual estimada');
+            ->assertDontSee('Nómina pagada/estimada');
     }
 
     public function test_formatear_monto_uses_usd_by_default(): void
@@ -564,5 +566,231 @@ class FacturasIndexTest extends TestCase
             ->call('usarCop');
 
         $this->assertSame('$100.00 USD', $component->instance()->formatearMonto(100));
+    }
+
+    public function test_pendiente_por_cobrar_sums_unpaid_invoices(): void
+    {
+        $user = User::factory()->create();
+        Invoice::factory()->create(['status' => 'pendiente', 'total' => 100]);
+        Invoice::factory()->create(['status' => 'vencida', 'total' => 50]);
+        Invoice::factory()->create(['status' => 'en_progreso', 'total' => 25]);
+        Invoice::factory()->pagada()->create(['total' => 999]);
+        Invoice::factory()->create(['status' => 'anulada', 'total' => 999]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertViewHas('pendientePorCobrar', 175.0)
+            ->assertViewHas('pendienteCount', 3);
+    }
+
+    public function test_segunda_fila_ingresos_reports_facturas_vencidas_y_cliente_top(): void
+    {
+        // client_name se sobreescribe con el nombre real del cliente
+        // asociado en InvoiceFactory::configure() (afterMaking) — hay que
+        // crear los clientes explícitos para que el nombre "gane".
+        $aesthetic = Client::factory()->create(['name' => 'Aesthetic']);
+        $sharksia = Client::factory()->create(['name' => 'Sharksia']);
+
+        $user = User::factory()->create();
+        Invoice::factory()->create(['status' => 'vencida', 'total' => 80]);
+        Invoice::factory()->pagada()->create(['client_id' => $aesthetic->id, 'total' => 500]);
+        Invoice::factory()->pagada()->create(['client_id' => $aesthetic->id, 'total' => 100]);
+        Invoice::factory()->pagada()->create(['client_id' => $sharksia->id, 'total' => 200]);
+
+        $component = Livewire::actingAs($user)->test(Index::class);
+        $segunda = $component->viewData('segundaFilaIngresos');
+
+        $this->assertSame(1, $segunda['facturasVencidasCount']);
+        $this->assertSame(80.0, $segunda['facturasVencidasMonto']);
+        $this->assertSame('Aesthetic', $segunda['clienteTopNombre']);
+        $this->assertSame(600.0, $segunda['clienteTopMonto']);
+    }
+
+    public function test_tasa_de_cobranza_only_counts_the_last_30_days(): void
+    {
+        $user = User::factory()->create();
+        Invoice::factory()->pagada()->create(['issue_date' => now()->subDays(5)]);
+        Invoice::factory()->create(['status' => 'pendiente', 'issue_date' => now()->subDays(5)]);
+        // Fuera de la ventana de 30 días — no debe afectar la tasa.
+        Invoice::factory()->create(['status' => 'pendiente', 'issue_date' => now()->subDays(60)]);
+
+        $component = Livewire::actingAs($user)->test(Index::class);
+        $segunda = $component->viewData('segundaFilaIngresos');
+
+        $this->assertSame(50.0, $segunda['tasaCobranza']);
+    }
+
+    public function test_egresos_query_filtra_por_categoria_proveedor_metodo_y_estado(): void
+    {
+        $user = User::factory()->create();
+        Expense::factory()->create(['category' => 'marketing', 'provider' => 'Meta Platforms', 'payment_method' => 'tarjeta', 'status' => 'pagado']);
+        Expense::factory()->create(['category' => 'herramientas', 'provider' => 'Adobe', 'payment_method' => 'transferencia', 'status' => 'pendiente']);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->set('egresoCategoriaFiltro', 'marketing')
+            ->assertViewHas('expenses', fn ($expenses) => $expenses->total() === 1 && $expenses->first()->provider === 'Meta Platforms');
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->set('egresoProveedorFiltro', 'Adobe')
+            ->assertViewHas('expenses', fn ($expenses) => $expenses->total() === 1);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->set('egresoEstadoFiltro', 'pendiente')
+            ->assertViewHas('expenses', fn ($expenses) => $expenses->total() === 1 && $expenses->first()->status === 'pendiente');
+    }
+
+    public function test_limpiar_filtros_egresos_resets_the_new_filters(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->set('egresoCategoriaFiltro', 'marketing')
+            ->set('egresoProveedorFiltro', 'Adobe')
+            ->set('egresoMetodoFiltro', 'tarjeta')
+            ->set('egresoEstadoFiltro', 'pendiente')
+            ->call('limpiarFiltrosEgresos')
+            ->assertSet('egresoCategoriaFiltro', '')
+            ->assertSet('egresoProveedorFiltro', '')
+            ->assertSet('egresoMetodoFiltro', '')
+            ->assertSet('egresoEstadoFiltro', '');
+    }
+
+    public function test_gasto_por_categoria_agrupa_y_calcula_porcentajes_del_mes_de_referencia(): void
+    {
+        $user = User::factory()->create();
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 75, 'date' => now()]);
+        Expense::factory()->create(['category' => 'herramientas', 'amount' => 25, 'date' => now()]);
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 999, 'date' => now()->subMonths(3)]);
+
+        $component = Livewire::actingAs($user)->test(Index::class)->call('verEgresos');
+        $segunda = $component->viewData('segundaFilaEgresos');
+
+        $this->assertSame(['Marketing', 'Herramientas'], $segunda['categorias']['labels']);
+        $this->assertSame([75.0, 25.0], $segunda['categorias']['values']);
+        $this->assertSame([75.0, 25.0], $segunda['categorias']['percentages']);
+    }
+
+    public function test_fijos_vs_variables_clasifica_por_categoria(): void
+    {
+        $user = User::factory()->create();
+        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 60, 'date' => now()]);
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 40, 'date' => now()]);
+
+        $component = Livewire::actingAs($user)->test(Index::class)->call('verEgresos');
+        $segunda = $component->viewData('segundaFilaEgresos');
+
+        $this->assertSame(60.0, $segunda['fijos']);
+        $this->assertSame(40.0, $segunda['variables']);
+        $this->assertSame(60.0, $segunda['fijosPct']);
+        $this->assertSame(40.0, $segunda['variablesPct']);
+    }
+
+    public function test_ver_clientes_fijos_switches_the_tab(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verClientesFijos')
+            ->assertSet('tab', 'clientes_fijos');
+    }
+
+    public function test_ingresos_fijos_lists_and_filters_by_client_name(): void
+    {
+        $user = User::factory()->create();
+        $aesthetic = Client::factory()->create(['name' => 'Aesthetic']);
+        $sharksia = Client::factory()->create(['name' => 'Sharksia']);
+        RecurringIncome::factory()->create(['client_id' => $aesthetic->id, 'amount' => 180]);
+        RecurringIncome::factory()->create(['client_id' => $sharksia->id, 'amount' => 1800]);
+
+        $component = Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verClientesFijos')
+            ->set('clientesFijosSearch', 'aesth');
+
+        $ingresosFijos = $component->viewData('ingresosFijos');
+
+        $this->assertCount(1, $ingresosFijos);
+        $this->assertSame('Aesthetic', $ingresosFijos->first()->client->name);
+    }
+
+    public function test_clientes_fijos_stats_computes_ingreso_nomina_y_balances(): void
+    {
+        $admin = User::factory()->admin()->create(['name' => 'Will Smith', 'salary' => 1000, 'status' => 'activo']);
+        $client = Client::factory()->create();
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'amount' => 500]);
+        OutOfPocketExpense::factory()->create(['user_id' => $admin->id, 'amount' => 50]);
+        // Aporte de OTRO admin — no debe sumarse al de $admin (scoped por auth()->id()).
+        $otroAdmin = User::factory()->admin()->create();
+        OutOfPocketExpense::factory()->create(['user_id' => $otroAdmin->id, 'amount' => 999]);
+
+        $component = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verClientesFijos');
+
+        $stats = $component->viewData('clientesFijosStats');
+
+        $this->assertSame(500.0, $stats['ingresoFijoMensual']);
+        $this->assertSame(1000.0, $stats['nominaActual']);
+        $this->assertSame(50.0, $stats['aportePersonal']);
+        $this->assertSame(round(500 - (1000 + $stats['gastosOperativos']), 2), $stats['balanceOperativo']);
+        $this->assertSame(round(500 - (1000 + $stats['gastosOperativos'] + 50), 2), $stats['balanceReal']);
+    }
+
+    public function test_clientes_fijos_data_is_not_computed_outside_its_own_tab(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create();
+        RecurringIncome::factory()->create(['client_id' => $client->id]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertViewHas('ingresosFijos', fn ($ingresosFijos) => $ingresosFijos->isEmpty())
+            ->assertViewHas('clientesFijosStats', fn ($stats) => $stats === null);
+    }
+
+    public function test_crear_editar_y_eliminar_ingreso_fijo(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('crearIngresoFijo')
+            ->assertSet('showRecurringIncomeModal', true);
+
+        $income = RecurringIncome::factory()->create(['client_id' => $client->id]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('editarIngresoFijo', $income->id)
+            ->assertSet('editingRecurringIncomeId', $income->id)
+            ->call('confirmarEliminarIngresoFijo', $income->id)
+            ->assertSet('showRecurringIncomeDeleteModal', true)
+            ->call('eliminarIngresoFijo');
+
+        $this->assertDatabaseMissing('recurring_incomes', ['id' => $income->id]);
+    }
+
+    public function test_eliminar_aporte_personal_only_deletes_the_current_users_own_entry(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $otroAdmin = User::factory()->admin()->create();
+        $ajeno = OutOfPocketExpense::factory()->create(['user_id' => $otroAdmin->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('confirmarEliminarAportePersonal', $ajeno->id)
+            ->call('eliminarAportePersonal');
+
+        $this->assertDatabaseHas('out_of_pocket_expenses', ['id' => $ajeno->id]);
     }
 }

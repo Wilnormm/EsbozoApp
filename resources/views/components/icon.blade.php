@@ -93,6 +93,29 @@
             <rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.6" />
             <path d="M4 9.5h16M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             @break
+        @case('clock')
+            <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" />
+            <path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            @break
+        @case('credit-card')
+            <rect x="3" y="5.5" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.6" />
+            <path d="M3 9.5h18" stroke="currentColor" stroke-width="1.6" />
+            <path d="M6 14.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            @break
+        @case('bolt')
+            <path d="M13 3L5 13.5h5.5L11 21l8-10.5h-5.5L13 3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            @break
+        @case('wifi')
+            <path d="M4 9.5a13 13 0 0116 0M7 13a8.5 8.5 0 0110 0M10 16.5a4 4 0 014 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            <circle cx="12" cy="19.5" r="1.1" fill="currentColor" />
+            @break
+        @case('droplet')
+            <path d="M12 3s6.5 7.2 6.5 11.5a6.5 6.5 0 01-13 0C5.5 10.2 12 3 12 3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            @break
+        @case('layers')
+            <path d="M12 3l8.5 4.5L12 12 3.5 7.5 12 3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M3.5 12L12 16.5 20.5 12M3.5 16.5L12 21l8.5-4.5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            @break
         @case('download')
             <path d="M12 4v11m0 0l-4-4m4 4l4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             <path d="M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />

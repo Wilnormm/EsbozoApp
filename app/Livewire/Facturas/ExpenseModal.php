@@ -3,6 +3,7 @@
 namespace App\Livewire\Facturas;
 
 use App\Models\Expense;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 /**
@@ -17,7 +18,15 @@ class ExpenseModal extends Component
 
     public string $concept = '';
 
+    public string $category = 'otros';
+
     public string $amount = '';
+
+    public string $provider = '';
+
+    public string $paymentMethod = 'transferencia';
+
+    public string $status = 'pagado';
 
     public string $date = '';
 
@@ -34,8 +43,36 @@ class ExpenseModal extends Component
         $expense = Expense::findOrFail($expenseId);
 
         $this->concept = $expense->concept;
+        $this->category = $expense->category;
         $this->amount = (string) $expense->amount;
+        $this->provider = (string) $expense->provider;
+        $this->paymentMethod = $expense->payment_method;
+        $this->status = $expense->status;
         $this->date = $expense->date->format('Y-m-d');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function categorias(): array
+    {
+        return Expense::categorias();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function metodosPago(): array
+    {
+        return Expense::metodosPagoLabels();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function estados(): array
+    {
+        return Expense::estadosLabels();
     }
 
     /**
@@ -45,7 +82,11 @@ class ExpenseModal extends Component
     {
         return [
             'concept' => ['required', 'string', 'max:255'],
+            'category' => ['required', Rule::in(array_keys(Expense::categorias()))],
             'amount' => ['required', 'numeric', 'min:0.01'],
+            'provider' => ['nullable', 'string', 'max:255'],
+            'paymentMethod' => ['required', Rule::in(array_keys(Expense::metodosPagoLabels()))],
+            'status' => ['required', Rule::in(array_keys(Expense::estadosLabels()))],
             'date' => ['required', 'date'],
         ];
     }
@@ -73,7 +114,11 @@ class ExpenseModal extends Component
 
         $expense->fill([
             'concept' => $this->concept,
+            'category' => $this->category,
             'amount' => $this->amount,
+            'provider' => $this->provider !== '' ? $this->provider : null,
+            'payment_method' => $this->paymentMethod,
+            'status' => $this->status,
             'date' => $this->date,
         ]);
 

@@ -29,6 +29,19 @@ test('normaliza un status crudo de factura (Invoice::status)', function () {
         ->and($badge->classes)->toContain('emerald');
 });
 
+test('normaliza un status de egreso (Expense::status)', function () {
+    $badge = new Badge('pagado');
+
+    expect($badge->label)->toBe('Pagado')
+        ->and($badge->classes)->toContain('emerald');
+});
+
+test('normaliza un status de vigencia de carpeta de contratos', function () {
+    expect((new Badge('por_vencer'))->classes)->toContain('amber')
+        ->and((new Badge('vencido'))->classes)->toContain('red')
+        ->and((new Badge('vigente'))->classes)->toContain('emerald');
+});
+
 test('es insensible a mayúsculas y espacios sobrantes', function () {
     $badge = new Badge('  EN_PROGRESO  ');
 

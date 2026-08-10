@@ -36,4 +36,39 @@ class ContractFolder extends Model
     {
         return $this->belongsTo(User::class, 'created_by');
     }
+
+    /**
+     * Estado de vigencia de la carpeta para el badge del mockup de
+     * Contratos — se deriva de `ClientContract::expires_at` de TODOS sus
+     * contratos (no un campo propio de la carpeta, ver decisión explícita
+     * "por contrato" en la migración `add_expires_at_to_client_contracts_table`).
+     * Requiere `contracts` ya cargado (`with('contracts')`/`load('contracts')`)
+     * para no disparar una query por carpeta al listar la grilla.
+     *
+     * Prioridad: vencido > por_vencer > vigente > sin_alertas > vacío.
+     *
+     * @return 'vacio'|'sin_alertas'|'vigente'|'por_vencer'|'vencido'
+     */
+    public function estadoVigencia(): string
+    {
+        if ($this->contracts->isEmpty()) {
+            return 'vacio';
+        }
+
+        $conFecha = $this->contracts->whereNotNull('expires_at');
+
+        if ($conFecha->isEmpty()) {
+            return 'sin_alertas';
+        }
+
+        if ($conFecha->contains(fn (ClientContract $c) => $c->estaVencido())) {
+            return 'vencido';
+        }
+
+        if ($conFecha->contains(fn (ClientContract $c) => $c->estaPorVencer())) {
+            return 'por_vencer';
+        }
+
+        return 'vigente';
+    }
 }

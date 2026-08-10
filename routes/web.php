@@ -10,6 +10,7 @@ use App\Http\Controllers\MessageAttachmentPreviewController;
 use App\Http\Controllers\PayrollPaymentPdfController;
 use App\Http\Controllers\ProjectAttachmentDownloadController;
 use App\Http\Controllers\ProjectAttachmentPreviewController;
+use App\Http\Controllers\RecurringIncomesExportController;
 use App\Http\Controllers\ReportesPdfController;
 use App\Livewire\Archivo\Index as ArchivoIndex;
 use App\Livewire\Calculadora\Index as CalculadoraIndex;
@@ -63,6 +64,9 @@ Route::middleware('auth')->group(function () {
     // binding) y devolvería 404 antes de llegar aquí.
     Route::get('/facturas/reporte/pdf', FinanzasReportePdfController::class)->middleware('admin')->name('facturas.reporte.pdf');
     Route::get('/facturas/{invoice}/pdf', InvoicePdfController::class)->middleware('admin')->name('facturas.pdf');
+    // Pestaña "Clientes fijos" de Finanzas — exporta "Ingresos mensuales
+    // fijos" a CSV.
+    Route::get('/facturas/clientes-fijos/exportar', RecurringIncomesExportController::class)->middleware('admin')->name('facturas.clientes-fijos.exportar');
 
     Route::get('/reportes', ReportesIndex::class)->middleware('admin')->name('reportes.index');
     Route::get('/reportes/pdf', ReportesPdfController::class)->middleware('admin')->name('reportes.pdf');

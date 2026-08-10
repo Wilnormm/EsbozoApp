@@ -22,7 +22,11 @@ class ExpenseFactory extends Factory
                 'Renta de oficina', 'Software y licencias', 'Servicios (luz/internet)',
                 'Freelancers', 'Marketing', 'Equipo de cómputo', 'Papelería',
             ]),
+            'category' => fake()->randomElement(array_keys(Expense::categorias())),
             'amount' => fake()->randomFloat(2, 50, 5000),
+            'provider' => fake()->company(),
+            'payment_method' => fake()->randomElement(array_keys(Expense::metodosPagoLabels())),
+            'status' => fake()->randomElement(array_keys(Expense::estadosLabels())),
             'date' => fake()->dateTimeBetween('-1 month', 'now'),
         ];
     }

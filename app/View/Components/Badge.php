@@ -48,6 +48,9 @@ class Badge extends Component
 
         // Facturas (Invoice::status, columna enum cruda).
         'pagada' => ['label' => 'Pagado', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
+        // Egresos (Expense::status — ver App\Models\Expense::estadosLabels()).
+        // 'pendiente' reutiliza el mapeo de facturas de arriba (mismo color).
+        'pagado' => ['label' => 'Pagado', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
         'pendiente' => ['label' => 'Pendiente', 'classes' => 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'],
         'vencida' => ['label' => 'Vencido', 'classes' => 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300'],
         'anulada' => ['label' => 'Anulada', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
@@ -61,6 +64,18 @@ class Badge extends Component
         'admin' => ['label' => 'Administrador', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
         'user' => ['label' => 'Usuario', 'classes' => 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300'],
         'suspendido' => ['label' => 'Suspendido', 'classes' => 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300'],
+
+        // Carpetas de Contratos (estado de vigencia derivado de
+        // ClientContract::expires_at — ver App\Models\ContractFolder::estadoVigencia()).
+        'vigente' => ['label' => 'Vigente', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
+        'por_vencer' => ['label' => 'Por vencer', 'classes' => 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'],
+        'vencido' => ['label' => 'Vencido', 'classes' => 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300'],
+        'sin_alertas' => ['label' => 'Sin alertas', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
+        'vacio' => ['label' => 'Vacío', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
+
+        // Recurrencia de "Ingresos mensuales fijos" (RecurringIncome::recurrence).
+        'mensual' => ['label' => 'Mensual', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
+        'variable' => ['label' => 'Variable', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
     ];
 
     public string $label;

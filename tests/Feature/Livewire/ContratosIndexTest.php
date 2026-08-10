@@ -200,6 +200,141 @@ class ContratosIndexTest extends TestCase
         Storage::disk('local')->assertMissing($path);
     }
 
+    public function test_subir_contrato_saves_the_optional_expiration_date(): void
+    {
+        Storage::fake('local');
+
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create();
+        $file = UploadedFile::fake()->create('contrato.pdf', 500);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('abrirCarpeta', $folder->id)
+            ->set('nuevoContrato', $file)
+            ->set('nuevoContratoVence', '2026-12-31')
+            ->call('subirContrato');
+
+        $contract = ClientContract::where('folder_id', $folder->id)->firstOrFail();
+        $this->assertSame('2026-12-31', $contract->expires_at->format('Y-m-d'));
+    }
+
+    public function test_estadisticas_counts_folders_contracts_expired_and_upcoming(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create();
+        // Caducado este mes (ya pasó).
+        ClientContract::factory()->create(['folder_id' => $folder->id, 'expires_at' => now()->startOfMonth()]);
+        // Por vencer (dentro de 30 días).
+        ClientContract::factory()->create(['folder_id' => $folder->id, 'expires_at' => now()->addDays(10)]);
+        // Sin fecha — no cuenta para ninguno de los dos.
+        ClientContract::factory()->create(['folder_id' => $folder->id, 'expires_at' => null]);
+
+        $component = Livewire::actingAs($admin)->test(Index::class);
+        $estadisticas = $component->viewData('estadisticas');
+
+        $this->assertSame(1, $estadisticas['carpetas']);
+        $this->assertSame(3, $estadisticas['contratos']);
+        $this->assertSame(1, $estadisticas['caducadosEsteMes']);
+        $this->assertSame(1, $estadisticas['porVencer']);
+    }
+
+    public function test_folder_badge_shows_por_vencer_when_a_contract_is_expiring_soon(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create(['name' => 'Sharksia']);
+        ClientContract::factory()->create(['folder_id' => $folder->id, 'expires_at' => now()->addDays(5)]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->assertSee('Por vencer');
+    }
+
+    public function test_folder_badge_shows_sin_alertas_when_no_contract_has_an_expiration_date(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $folder = ContractFolder::factory()->create(['name' => 'Cardini']);
+        ClientContract::factory()->create(['folder_id' => $folder->id, 'expires_at' => null]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->assertSee('Sin alertas');
+    }
+
+    public function test_filtro_tab_con_contratos_hides_empty_folders(): void
+    {
+        $admin = User::factory()->admin()->create();
+        ContractFolder::factory()->create(['name' => 'Con archivos'])
+            ->contracts()->save(ClientContract::factory()->make());
+        ContractFolder::factory()->create(['name' => 'Vacia']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verTab', 'con_contratos')
+            ->assertSee('Con archivos')
+            ->assertDontSee('Vacia');
+    }
+
+    public function test_filtro_tab_vacios_only_shows_empty_folders(): void
+    {
+        $admin = User::factory()->admin()->create();
+        ContractFolder::factory()->create(['name' => 'Con archivos'])
+            ->contracts()->save(ClientContract::factory()->make());
+        ContractFolder::factory()->create(['name' => 'Vacia']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verTab', 'vacios')
+            ->assertSee('Vacia')
+            ->assertDontSee('Con archivos');
+    }
+
+    public function test_ordenar_por_nombre_sorts_folders_alphabetically(): void
+    {
+        $admin = User::factory()->admin()->create();
+        ContractFolder::factory()->create(['name' => 'Zebra']);
+        ContractFolder::factory()->create(['name' => 'Aesthetic']);
+
+        $nombres = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('ordenar', 'nombre')
+            ->instance()
+            ->carpetas()
+            ->pluck('name');
+
+        $this->assertSame(['Aesthetic', 'Zebra'], $nombres->all());
+    }
+
+    public function test_ordenar_por_mas_contratos_sorts_descending(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pocos = ContractFolder::factory()->create(['name' => 'Pocos']);
+        ClientContract::factory()->create(['folder_id' => $pocos->id]);
+        $muchos = ContractFolder::factory()->create(['name' => 'Muchos']);
+        ClientContract::factory()->count(3)->create(['folder_id' => $muchos->id]);
+
+        $nombres = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('ordenar', 'mas_contratos')
+            ->instance()
+            ->carpetas()
+            ->pluck('name');
+
+        $this->assertSame(['Muchos', 'Pocos'], $nombres->all());
+    }
+
+    public function test_ver_lista_switches_to_the_compact_view(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verLista')
+            ->assertSet('vistaCarpetas', 'lista')
+            ->call('verGrid')
+            ->assertSet('vistaCarpetas', 'grid');
+    }
+
     public function test_descargar_contrato_is_admin_only(): void
     {
         Storage::fake('local');

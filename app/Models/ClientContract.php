@@ -18,11 +18,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * cliente. Admin-only en toda la superficie (Livewire + descarga), mismo
  * patrón de disco `local` que `App\Models\ProjectAttachment`.
  */
-#[Fillable(['folder_id', 'user_id', 'original_name', 'path', 'mime_type', 'size'])]
+#[Fillable(['folder_id', 'user_id', 'original_name', 'path', 'mime_type', 'size', 'expires_at'])]
 class ClientContract extends Model
 {
     /** @use HasFactory<ClientContractFactory> */
     use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'expires_at' => 'date',
+        ];
+    }
 
     /**
      * @return BelongsTo<ContractFolder, $this>
@@ -30,6 +40,27 @@ class ClientContract extends Model
     public function folder(): BelongsTo
     {
         return $this->belongsTo(ContractFolder::class, 'folder_id');
+    }
+
+    /**
+     * Vigencia POR CONTRATO (decisión explícita del usuario, ver
+     * migración `add_expires_at_to_client_contracts_table`) — un contrato
+     * sin `expires_at` nunca cuenta como vencido/por vencer.
+     */
+    public function estaVencido(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /**
+     * "Por vencer" = vence dentro de los próximos `$dias` (default 30),
+     * pero todavía no venció.
+     */
+    public function estaPorVencer(int $dias = 30): bool
+    {
+        return $this->expires_at !== null
+            && ! $this->estaVencido()
+            && $this->expires_at->lte(now()->addDays($dias));
     }
 
     /**
