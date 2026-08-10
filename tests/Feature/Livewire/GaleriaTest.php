@@ -38,6 +38,16 @@ class GaleriaTest extends TestCase
         $this->assertFalse($nombres->contains('Bot'));
     }
 
+    public function test_the_card_shows_the_employees_avatar_photo_when_set(): void
+    {
+        $admin = User::factory()->admin()->create();
+        User::factory()->create(['name' => 'Ana', 'avatar_path' => 'avatars/ana.jpg']);
+
+        Livewire::actingAs($admin)
+            ->test(Galeria::class)
+            ->assertSee('avatars/ana.jpg', false);
+    }
+
     public function test_archivar_hides_the_employee_from_the_gallery(): void
     {
         $admin = User::factory()->admin()->create();

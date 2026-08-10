@@ -9,8 +9,12 @@
         @foreach ($empleados as $empleado)
             <div wire:key="empleado-tablero-{{ $empleado->id }}" class="w-36 sm:w-40 lg:w-44 rounded-2xl bg-white dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 shadow-sm overflow-hidden">
                 <a href="{{ route('tablero.index', ['user' => $empleado->id]) }}" class="flex flex-col items-center gap-3 p-6 hover:bg-gray-50 dark:hover:bg-gray-700/40 transition">
-                    <span class="flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500">
-                        <x-icon name="user" class="h-8 w-8" />
+                    <span class="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500">
+                        @if ($empleado->avatar_path)
+                            <img src="{{ \Illuminate\Support\Facades\Storage::url($empleado->avatar_path) }}" alt="{{ $empleado->boardDisplayName() }}" class="h-full w-full object-cover">
+                        @else
+                            <x-icon name="user" class="h-8 w-8" />
+                        @endif
                     </span>
                     <span class="text-sm font-semibold text-gray-900 dark:text-gray-100 text-center truncate w-full">{{ $empleado->boardDisplayName() }}</span>
                 </a>
