@@ -6,8 +6,10 @@ use App\Models\Client;
 use App\Models\ExchangeRate;
 use App\Models\OverheadExpense;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
 use Livewire\Component;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Cotizador de precios (brief: "el cotizador debe ser un forms al lado del
@@ -181,6 +183,46 @@ class CotizadorModal extends Component
     public function cerrar(): void
     {
         $this->dispatch('cerrar-modal-cotizador');
+    }
+
+    /**
+     * Descarga la cotización actual en PDF (brief: "agrega la opción de
+     * descargar la cotización en PDF en el cotizador") — documento
+     * presentable al cliente: SOLO descripción/cantidad/precio de cada
+     * línea y el total, sin costo real ni ganancia (esos son datos internos
+     * de margen, no algo que deba viajar en un PDF que puede terminar en
+     * manos del cliente). Livewire 3 dispara la descarga del navegador
+     * cuando una acción retorna un `StreamedResponse`/`BinaryFileResponse`
+     * (ver `Livewire\Features\SupportFileDownloads`) — a propósito NO se usa
+     * `$pdf->download()` como en `InvoicePdfController`: ese método devuelve
+     * un `Illuminate\Http\Response` normal, que Livewire NO reconoce como
+     * descarga y termina intentando serializar el binario del PDF como si
+     * fuera texto ("Malformed UTF-8 characters"). `response()->streamDownload()`
+     * sí devuelve el tipo que Livewire espera.
+     */
+    public function descargarPdf(): StreamedResponse
+    {
+        $cliente = $this->clienteId !== '' ? Client::find($this->clienteId) : null;
+
+        $items = collect($this->items)->map(fn (array $item) => [
+            'description' => $item['description'] ?? '',
+            'cantidad' => $item['cantidad'] ?? '0',
+            'unidad' => $item['unidad'] ?? 'horas',
+            'precio' => $this->precioItem($item),
+        ]);
+
+        $pdf = Pdf::loadView('pdf.cotizacion', [
+            'cliente' => $cliente,
+            'currency' => $this->currency,
+            'items' => $items,
+            'total' => $this->precioTotal(),
+        ]);
+
+        return response()->streamDownload(
+            fn () => print $pdf->output(),
+            'cotizacion-'.now()->format('Y-m-d').'.pdf',
+            ['Content-Type' => 'application/pdf']
+        );
     }
 
     public function render()

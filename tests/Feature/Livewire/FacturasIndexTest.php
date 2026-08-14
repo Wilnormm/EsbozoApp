@@ -536,6 +536,33 @@ class FacturasIndexTest extends TestCase
             ->assertDontSee('Nómina pagada/estimada');
     }
 
+    public function test_ver_nomina_link_is_only_shown_to_admins_in_egresos_tab(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertSeeHtml(route('nomina.index'));
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertDontSeeHtml(route('nomina.index'));
+    }
+
+    public function test_invoice_table_shows_the_clients_photo_when_set(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create(['photo_path' => 'clients/foto.jpg']);
+        Invoice::factory()->create(['client_id' => $client->id, 'client_name' => $client->name]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertSeeHtml('clients/foto.jpg');
+    }
+
     public function test_formatear_monto_uses_usd_by_default(): void
     {
         $user = User::factory()->create();
@@ -743,6 +770,27 @@ class FacturasIndexTest extends TestCase
         $this->assertSame(50.0, $stats['aportePersonal']);
         $this->assertSame(round(500 - (1000 + $stats['gastosOperativos']), 2), $stats['balanceOperativo']);
         $this->assertSame(round(500 - (1000 + $stats['gastosOperativos'] + 50), 2), $stats['balanceReal']);
+        $this->assertSame(round(500 - $stats['gastosVariables'] - 1000, 2), $stats['resultadoNeto']);
+    }
+
+    public function test_resultado_neto_sums_both_mensual_and_variable_recurring_incomes(): void
+    {
+        // "Clientes fijos+variables" (brief) — RecurringIncome::recurrence
+        // 'mensual' Y 'variable' cuentan igual para "resultadoNeto", ambos
+        // suman al mismo ingresoFijoMensual.
+        $admin = User::factory()->admin()->create(['salary' => 0, 'status' => 'activo']);
+        $client = Client::factory()->create();
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'amount' => 300, 'recurrence' => 'mensual']);
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'amount' => 200, 'recurrence' => 'variable']);
+
+        $component = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verClientesFijos');
+
+        $stats = $component->viewData('clientesFijosStats');
+
+        $this->assertSame(500.0, $stats['ingresoFijoMensual']);
+        $this->assertSame(round(500 - $stats['gastosVariables'] - 0, 2), $stats['resultadoNeto']);
     }
 
     public function test_clientes_fijos_data_is_not_computed_outside_its_own_tab(): void

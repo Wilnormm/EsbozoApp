@@ -776,7 +776,10 @@ class Index extends Component
      */
     private function baseQuery()
     {
-        $query = Invoice::query();
+        // with('client'): la tabla muestra la foto de perfil del cliente si
+        // tiene una (Client::photo_path) — sin esto cada fila dispara su
+        // propia query N+1 para resolver `$invoice->client`.
+        $query = Invoice::with('client');
 
         if ($this->estado !== '') {
             $query->where('status', $this->estado);
@@ -1182,8 +1185,8 @@ class Index extends Component
      * admin ve/gestiona solo lo que ÉL cubrió de su bolsillo.
      *
      * @return array{
-     *     ingresoFijoMensual: float, nominaActual: float, gastosOperativos: float, aportePersonal: float,
-     *     totalOperativo: float, totalReal: float, balanceOperativo: float, balanceReal: float,
+     *     ingresoFijoMensual: float, nominaActual: float, gastosOperativos: float, gastosVariables: float, aportePersonal: float,
+     *     totalOperativo: float, totalReal: float, balanceOperativo: float, balanceReal: float, resultadoNeto: float,
      *     coberturaOperativa: float, coberturaReal: float,
      *     nominaPct: float, operativosPct: float, aportePct: float,
      * }
@@ -1195,7 +1198,9 @@ class Index extends Component
 
         $rangoMesActual = $this->rangoDelMes(now()->year, now()->month);
         $egresosDelMesActual = (float) Expense::whereBetween('date', $rangoMesActual)->sum('amount');
-        $gastosOperativos = $this->egresosSegundaFila($rangoMesActual, $egresosDelMesActual)['gastosOperativos'];
+        $segundaFilaMesActual = $this->egresosSegundaFila($rangoMesActual, $egresosDelMesActual);
+        $gastosOperativos = $segundaFilaMesActual['gastosOperativos'];
+        $gastosVariables = $segundaFilaMesActual['variables'];
 
         $aportePersonal = (float) OutOfPocketExpense::where('user_id', auth()->id())->sum('amount');
 
@@ -1206,11 +1211,18 @@ class Index extends Component
             'ingresoFijoMensual' => $ingresoFijoMensual,
             'nominaActual' => $nominaActual,
             'gastosOperativos' => $gastosOperativos,
+            'gastosVariables' => $gastosVariables,
             'aportePersonal' => $aportePersonal,
             'totalOperativo' => $totalOperativo,
             'totalReal' => $totalReal,
             'balanceOperativo' => round($ingresoFijoMensual - $totalOperativo, 2),
             'balanceReal' => round($ingresoFijoMensual - $totalReal, 2),
+            // "Resultado neto" (brief: "Clientes fijos+variables-gastos
+            // variables-nóminas") — `ingresoFijoMensual` YA suma clientes de
+            // recurrencia 'mensual' Y 'variable' (RecurringIncome::recurrence),
+            // así que ese único número cubre "fijos+variables" del lado de
+            // ingresos; se le resta el gasto variable del mes y la nómina.
+            'resultadoNeto' => round($ingresoFijoMensual - $gastosVariables - $nominaActual, 2),
             'coberturaOperativa' => $totalOperativo > 0 ? round(($ingresoFijoMensual / $totalOperativo) * 100, 1) : 0.0,
             'coberturaReal' => $totalReal > 0 ? round(($ingresoFijoMensual / $totalReal) * 100, 1) : 0.0,
             'nominaPct' => $totalReal > 0 ? round(($nominaActual / $totalReal) * 100, 1) : 0.0,

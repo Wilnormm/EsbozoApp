@@ -112,6 +112,19 @@ class CotizadorModalTest extends TestCase
         $this->assertEqualsWithDelta(90.26, $instance->gananciaTotal(), 0.01);
     }
 
+    public function test_descargar_pdf_triggers_a_file_download(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        Livewire::actingAs($admin)
+            ->test(CotizadorModal::class)
+            ->set('items.0.description', 'Diseño de logo')
+            ->set('items.0.cantidad', '1')
+            ->set('items.0.precio', '60')
+            ->call('descargarPdf')
+            ->assertFileDownloaded();
+    }
+
     public function test_cerrar_dispatches_the_close_event(): void
     {
         $admin = User::factory()->admin()->create();

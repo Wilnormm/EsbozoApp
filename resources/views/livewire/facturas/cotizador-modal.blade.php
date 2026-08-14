@@ -128,9 +128,13 @@
                 </div>
             </div>
 
-            <div class="flex items-center justify-end pt-2">
+            <div class="flex items-center justify-end gap-3 pt-2">
                 <button type="button" wire:click="cerrar" class="inline-flex items-center justify-center gap-2 rounded-full bg-gray-100 px-5 py-3 text-sm font-semibold text-primary-500 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">
                     Cerrar
+                </button>
+                <button type="button" wire:click="descargarPdf" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-5 py-3 text-sm font-semibold text-white hover:bg-primary-600">
+                    <x-icon name="download" class="h-4 w-4" />
+                    Descargar PDF
                 </button>
             </div>
         </div>

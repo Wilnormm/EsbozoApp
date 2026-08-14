@@ -57,6 +57,12 @@
             </x-slot>
         @elseif ($tab === 'egresos')
             <x-slot name="actions">
+                @if (auth()->user()->role === 'admin')
+                    <a href="{{ route('nomina.index') }}" class="inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                        <x-icon name="users" class="h-4 w-4" />
+                        Nómina
+                    </a>
+                @endif
                 <button type="button" wire:click="crearEgreso" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 transition">
                     <x-icon name="plus" class="h-4 w-4" />
                     Egreso
@@ -322,7 +328,11 @@
                             <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">#{{ $invoice->code }}</td>
                             <td class="px-6 py-4">
                                 <div class="flex items-center gap-3">
-                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $avatarColor }}">{{ $initials }}</span>
+                                    @if ($invoice->client?->photo_path)
+                                        <img src="{{ \Illuminate\Support\Facades\Storage::url($invoice->client->photo_path) }}" alt="{{ $invoice->client_name }}" class="h-8 w-8 shrink-0 rounded-full object-cover">
+                                    @else
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $avatarColor }}">{{ $initials }}</span>
+                                    @endif
                                     <span class="text-gray-700 dark:text-gray-200">{{ $invoice->client_name }}</span>
                                 </div>
                             </td>
@@ -785,7 +795,7 @@
 
     {{-- Fila de KPIs (mockup: Ingreso fijo mensual / Nómina actual / Gastos
          operativos / Aporte de {admin} / Balance operativo / Balance real). --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-5">
         <x-metric-card
             icon="wallet"
             icon-class="bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-300"
@@ -828,6 +838,13 @@
             :value="$this->mostrarOMascara(($cf['balanceReal'] >= 0 ? '+' : '').'$'.number_format($cf['balanceReal'], 2).' USD')"
             :hint="number_format($cf['coberturaReal'], 1).'% cobertura'"
         />
+        <x-metric-card
+            :icon="$cf['resultadoNeto'] >= 0 ? 'arrow-up' : 'arrow-down'"
+            :icon-class="$cf['resultadoNeto'] >= 0 ? 'bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-300'"
+            label="Resultado neto"
+            :value="$this->mostrarOMascara(($cf['resultadoNeto'] >= 0 ? '+' : '').'$'.number_format($cf['resultadoNeto'], 2).' USD')"
+            hint="Clientes fijos + variables − gastos variables − nómina"
+        />
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -850,7 +867,18 @@
                     <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
                         @forelse ($ingresosFijos as $ingreso)
                             <tr wire:key="ingreso-fijo-{{ $ingreso->id }}">
-                                <td class="px-6 py-3 font-semibold text-gray-900 dark:text-gray-100">{{ $ingreso->client?->name }}</td>
+                                <td class="px-6 py-3 font-semibold text-gray-900 dark:text-gray-100">
+                                    <div class="flex items-center gap-2.5">
+                                        @if ($ingreso->client?->photo_path)
+                                            <img src="{{ \Illuminate\Support\Facades\Storage::url($ingreso->client->photo_path) }}" alt="{{ $ingreso->client->name }}" class="h-7 w-7 shrink-0 rounded-full object-cover">
+                                        @else
+                                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500">
+                                                <x-icon name="user" class="h-3.5 w-3.5" />
+                                            </span>
+                                        @endif
+                                        {{ $ingreso->client?->name }}
+                                    </div>
+                                </td>
                                 <td class="px-6 py-3 text-gray-500 dark:text-gray-400">{{ $ingreso->service }}</td>
                                 <td class="px-6 py-3 text-gray-700 dark:text-gray-200">{{ $this->mostrarOMascara(number_format((float) $ingreso->amount, 0).' USD') }}</td>
                                 <td class="px-6 py-3"><x-badge :status="$ingreso->recurrence" /></td>
