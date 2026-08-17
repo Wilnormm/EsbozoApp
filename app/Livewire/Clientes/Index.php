@@ -55,8 +55,22 @@ class Index extends Component
     public ?string $flashMessage = null;
 
     /**
-     * Chips de filtro visibles en la UI (las 4 de la spec). 'vip'/'nuevos'
-     * no tienen chip propio — ver docblock de `$filtro`.
+     * IDs seleccionados vía checkbox en la tabla (brief: "poder
+     * seleccionarlos e incluirlos en los morosos") — se limpia al cambiar de
+     * filtro/página/búsqueda para no arrastrar selección de clientes que ya
+     * no están visibles.
+     *
+     * @var array<int, int>
+     */
+    public array $selectedClientIds = [];
+
+    /**
+     * Chips de filtro visibles en la UI (las 4 de la spec + Recurrentes) más
+     * 'moroso' (brief: "nueva clasificación para los clientes morosos...
+     * separarlos de los clientes pendientes" — pendientes = 'con_deuda',
+     * moroso es un subconjunto marcado a mano de esos, ver
+     * `Client::is_moroso`). 'vip'/'nuevos' no tienen chip propio — ver
+     * docblock de `$filtro`.
      *
      * @return array<int, array{value: string, label: string}>
      */
@@ -66,6 +80,7 @@ class Index extends Component
             ['value' => 'todos', 'label' => 'Todos'],
             ['value' => 'activo', 'label' => 'Activo'],
             ['value' => 'con_deuda', 'label' => 'Con deuda'],
+            ['value' => 'moroso', 'label' => 'Morosos'],
             ['value' => 'inactivo', 'label' => 'Inactivo'],
             ['value' => 'recurrente', 'label' => 'Recurrentes'],
         ];
@@ -86,6 +101,7 @@ class Index extends Component
             'todos' => Client::count(),
             'activo' => Client::where('status', 'activo')->count(),
             'con_deuda' => Client::where('status', 'con_deuda')->count(),
+            'moroso' => Client::where('is_moroso', true)->count(),
             'inactivo' => Client::where('status', 'inactivo')->count(),
             'recurrente' => Client::where('is_recurrente', true)->count(),
         ];
@@ -93,12 +109,81 @@ class Index extends Component
 
     public function updatedFiltro(): void
     {
+        $this->selectedClientIds = [];
         $this->resetPage();
     }
 
     public function updatedSearch(): void
     {
+        $this->selectedClientIds = [];
         $this->resetPage();
+    }
+
+    public function toggleSeleccion(int $clientId): void
+    {
+        if (in_array($clientId, $this->selectedClientIds, true)) {
+            $this->selectedClientIds = array_values(array_diff($this->selectedClientIds, [$clientId]));
+
+            return;
+        }
+
+        $this->selectedClientIds[] = $clientId;
+    }
+
+    /**
+     * "Seleccionar todos" solo marca los clientes de la PÁGINA actual (los
+     * únicos IDs que `baseQuery()` trae aquí) — no toda la tabla filtrada.
+     */
+    public function toggleSeleccionarTodos(): void
+    {
+        $idsPagina = $this->baseQuery()->pluck('id')->all();
+
+        $todosSeleccionados = count(array_diff($idsPagina, $this->selectedClientIds)) === 0 && $idsPagina !== [];
+
+        $this->selectedClientIds = $todosSeleccionados
+            ? array_values(array_diff($this->selectedClientIds, $idsPagina))
+            : array_values(array_unique([...$this->selectedClientIds, ...$idsPagina]));
+    }
+
+    /**
+     * Incluye a los clientes seleccionados en "Morosos" (brief: "poder
+     * seleccionarlos e incluirlos en los morosos") — marca manual
+     * independiente de `status` (que sigue siendo 100% automático, ver
+     * footgun en `App\Models\Client::recalculateStatus()`), así que no
+     * fuerza ni revisa que el cliente tenga deuda: el admin es quien decide.
+     */
+    public function marcarComoMorosos(): void
+    {
+        if ($this->selectedClientIds === []) {
+            return;
+        }
+
+        Client::whereIn('id', $this->selectedClientIds)->update(['is_moroso' => true]);
+
+        $this->flashMessage = count($this->selectedClientIds) === 1
+            ? 'Cliente marcado como moroso.'
+            : count($this->selectedClientIds).' clientes marcados como morosos.';
+
+        $this->selectedClientIds = [];
+    }
+
+    /**
+     * Contraparte de `marcarComoMorosos()` — saca a los clientes
+     * seleccionados de la clasificación sin tocar su `status`.
+     */
+    public function quitarDeMorosos(): void
+    {
+        if ($this->selectedClientIds === []) {
+            return;
+        }
+
+        Client::whereIn('id', $this->selectedClientIds)->update(['is_moroso' => false]);
+
+        $this->flashMessage = count($this->selectedClientIds) === 1
+            ? 'Cliente quitado de morosos.'
+            : count($this->selectedClientIds).' clientes quitados de morosos.';
+
+        $this->selectedClientIds = [];
     }
 
     public function crear(): void
@@ -175,6 +260,7 @@ class Index extends Component
             'activo', 'con_deuda', 'inactivo' => $query->where('status', $this->filtro),
             'vip' => $query->where('is_vip', true),
             'recurrente' => $query->where('is_recurrente', true),
+            'moroso' => $query->where('is_moroso', true),
             'nuevos' => $query->where('created_at', '>=', now()->subDays(90)),
             default => null,
         };

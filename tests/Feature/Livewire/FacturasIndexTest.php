@@ -557,6 +557,29 @@ class FacturasIndexTest extends TestCase
             ->assertDontSee('Gastos fijos de Esbozo');
     }
 
+    public function test_gastos_fijos_de_esbozo_section_shows_the_internet_luz_oficina_breakdown_only_to_admins(): void
+    {
+        OverheadExpense::factory()->create(['internet' => 10, 'luz' => 5, 'oficina' => 15]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertSee('Internet')
+            ->assertSee('300.00') // 10 * 30
+            ->assertSee('Luz')
+            ->assertSee('150.00') // 5 * 30
+            ->assertSee('Oficina')
+            ->assertSee('450.00'); // 15 * 30
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertDontSee('Gastos fijos de Esbozo');
+    }
+
     public function test_ver_nomina_link_is_only_shown_to_admins_in_egresos_tab(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

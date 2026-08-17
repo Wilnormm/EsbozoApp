@@ -6,6 +6,7 @@ use App\Livewire\Reportes\Index;
 use App\Models\Client;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\RecurringIncome;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -156,6 +157,32 @@ class ReportesIndexTest extends TestCase
                     && $resumen['totalFacturadoHistorico'] === 500.0 // 400 + 100, sin la anulada
                     && $resumen['clienteTopNombre'] === 'Cliente Rentable'
                     && (float) $resumen['egresosTotales'] === 300.0;
+            });
+    }
+
+    public function test_balance_del_mes_separa_ingresos_y_egresos_fijos_de_variables(): void
+    {
+        $this->login();
+        $client = Client::factory()->create();
+
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'recurrence' => 'mensual', 'amount' => 500]);
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'recurrence' => 'mensual', 'amount' => 300]);
+        RecurringIncome::factory()->create(['client_id' => $client->id, 'recurrence' => 'variable', 'amount' => 120]);
+
+        // 'hosting_servidores' es fija (Expense::categoriaEsFija()), 'marketing' es variable.
+        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 100, 'date' => now()]);
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 70, 'date' => now()]);
+        // Fuera del mes en curso: no debe contar en ninguno de los dos lados.
+        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 9999, 'date' => now()->subMonths(2)]);
+
+        Livewire::test(Index::class)
+            ->assertViewHas('balanceDelMes', function (array $balance) {
+                return $balance['ingresosFijos'] === 800.0
+                    && $balance['ingresosVariables'] === 120.0
+                    && $balance['egresosFijos'] === 100.0
+                    && $balance['egresosVariables'] === 70.0
+                    // (800 + 120) - (100 + 70) = 750.
+                    && $balance['total'] === 750.0;
             });
     }
 

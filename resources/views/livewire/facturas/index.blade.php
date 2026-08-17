@@ -640,6 +640,66 @@
         </div>
     </div>
 
+    @if (auth()->user()->role === 'admin' && $gastosFijosEsbozo)
+        {{-- Sección "Gastos fijos de Esbozo" (brief: "crea una sección de
+             gastos fijos que paga Esbozo") — desglose de Internet/Luz/Oficina
+             (App\Models\OverheadExpense), mismo overhead que alimenta el
+             costo por hora/día en la Calculadora y el Cotizador. Se edita
+             solo desde la Calculadora (fuente única de este dato, brief
+             original la definió ahí) — este bloque es de solo lectura, con
+             un link directo para no duplicar el form de edición aquí. --}}
+        <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
+                        <x-icon name="layers" class="h-4 w-4 text-gray-400" />
+                        Gastos fijos de Esbozo
+                    </h3>
+                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Overhead mensual de operar la agencia — Internet, Luz y Oficina.</p>
+                </div>
+                <a href="{{ route('calculadora.index') }}" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                    <x-icon name="pencil" class="h-3.5 w-3.5" />
+                    Editar en Calculadora
+                </a>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-300">
+                        <x-icon name="wifi" class="h-4 w-4" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Internet</p>
+                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['internet'], 2)) }}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-300">
+                        <x-icon name="bolt" class="h-4 w-4" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Luz</p>
+                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['luz'], 2)) }}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-50 text-purple-500 dark:bg-purple-500/15 dark:text-purple-300">
+                        <x-icon name="folder" class="h-4 w-4" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Oficina</p>
+                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['oficina'], 2)) }}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-4 flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
+                <span class="text-sm text-gray-500 dark:text-gray-400">Total mensual:</span>
+                <span class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['total'], 2)) }}</span>
+            </div>
+        </div>
+    @endif
+
     {{-- Filtros de la tabla histórica (brief: mockup de Egresos —
          categoría/proveedor/forma de pago + año/mes/estado ya existentes). --}}
     <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-6">

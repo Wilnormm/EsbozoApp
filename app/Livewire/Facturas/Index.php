@@ -1330,6 +1330,7 @@ class Index extends Component
         $nominaPagadaEsteMes = null;
         $totalCombinadoGastos = null;
         $gastosFijosEsbozoMensual = null;
+        $gastosFijosEsbozo = null;
 
         if (auth()->user()->role === 'admin') {
             $nominaMensualEstimada = (float) User::where('status', 'activo')->where('is_bot', false)->sum('salary');
@@ -1342,16 +1343,25 @@ class Index extends Component
                 ? $egresosTotales + (float) PayrollPayment::sum('amount')
                 : $egresosDelMes + $nominaPagadaEsteMes;
 
-            // Tarjeta "Gastos fijos de Esbozo" (brief: tarjeta de gastos
-            // fijos que paga la agencia) — Internet/Luz/Oficina configurados
-            // en la Calculadora (App\Models\OverheadExpense), mismo dato que
-            // alimenta el costo por hora/día ahí y en el Cotizador, pero acá
-            // se muestra su total MENSUAL (día × 30) para que sea comparable
-            // con el resto de tarjetas de Egresos. Distinto de "Gastos
-            // operativos" (suma de Expense registrados a mano en esta misma
-            // pestaña): esto es el overhead fijo de operar, no un gasto
-            // puntual.
-            $gastosFijosEsbozoMensual = round($this->gastosFijosActuales()->totalDiario() * 30, 2);
+            // Sección "Gastos fijos de Esbozo" (brief: "crea una tarjeta de
+            // gastos fijos que paga Esbozo" / "crea sección de gastos
+            // fijos") — Internet/Luz/Oficina configurados en la Calculadora
+            // (App\Models\OverheadExpense), mismo dato que alimenta el costo
+            // por hora/día ahí y en el Cotizador, pero acá se muestra su
+            // desglose MENSUAL (día × 30) para que sea comparable con el
+            // resto de tarjetas de Egresos. Distinto de "Gastos operativos"
+            // (suma de Expense registrados a mano en esta misma pestaña):
+            // esto es el overhead fijo de operar, no un gasto puntual — no
+            // se edita desde aquí, sigue viviendo en la Calculadora (link
+            // "Editar" de la sección de abajo).
+            $overhead = $this->gastosFijosActuales();
+            $gastosFijosEsbozo = [
+                'internet' => round((float) $overhead->internet * 30, 2),
+                'luz' => round((float) $overhead->luz * 30, 2),
+                'oficina' => round((float) $overhead->oficina * 30, 2),
+                'total' => round($overhead->totalDiario() * 30, 2),
+            ];
+            $gastosFijosEsbozoMensual = $gastosFijosEsbozo['total'];
         }
 
         return view('livewire.facturas.index', [
@@ -1375,6 +1385,7 @@ class Index extends Component
             'nominaPagadaEsteMes' => $nominaPagadaEsteMes,
             'totalCombinadoGastos' => $totalCombinadoGastos,
             'gastosFijosEsbozoMensual' => $gastosFijosEsbozoMensual,
+            'gastosFijosEsbozo' => $gastosFijosEsbozo,
             'tasaCambio' => ExchangeRate::latestRate(),
         ]);
     }

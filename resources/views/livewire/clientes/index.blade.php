@@ -60,6 +60,28 @@
                 </button>
             @endforeach
 
+            @if ($selectedClientIds !== [])
+                {{-- Barra de acción masiva (brief: "poder seleccionarlos e
+                     incluirlos en los morosos") — "Quitar de morosos" solo
+                     tiene sentido viendo ese chip; en cualquier otro filtro
+                     la acción es siempre "marcar". --}}
+                <span class="inline-flex items-center gap-3 rounded-full border border-primary-200 bg-primary-50 pl-4 pr-2 py-1.5 text-sm font-semibold text-primary-700 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-300">
+                    {{ count($selectedClientIds) }} {{ Str::plural('seleccionado', count($selectedClientIds)) }}
+                    @if ($filtro === 'moroso')
+                        <button type="button" wire:click="quitarDeMorosos" class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary-600 hover:bg-primary-100 dark:bg-gray-800 dark:hover:bg-gray-700">
+                            Quitar de morosos
+                        </button>
+                    @else
+                        <button type="button" wire:click="marcarComoMorosos" class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary-600 hover:bg-primary-100 dark:bg-gray-800 dark:hover:bg-gray-700">
+                            Marcar como moroso
+                        </button>
+                    @endif
+                    <button type="button" wire:click="$set('selectedClientIds', [])" class="text-primary-400 hover:text-primary-600 dark:hover:text-primary-300" aria-label="Quitar selección">
+                        <x-icon name="x" class="h-3.5 w-3.5" />
+                    </button>
+                </span>
+            @endif
+
             @if (in_array($filtro, ['vip', 'nuevos'], true))
                 {{-- Mismo lenguaje visual que los chips de arriba (pill), pero en
                      tono primary para distinguirlo como un filtro activo derivado
@@ -77,6 +99,15 @@
             <table class="min-w-full text-sm">
                 <thead>
                     <tr class="text-left text-xs font-semibold uppercase tracking-wide text-gray-400 border-b border-gray-100 dark:text-gray-500 dark:border-gray-700">
+                        <th class="w-10 px-6 py-3">
+                            <input
+                                type="checkbox"
+                                wire:click="toggleSeleccionarTodos"
+                                @checked($clients->isNotEmpty() && count(array_diff($clients->pluck('id')->all(), $selectedClientIds)) === 0)
+                                class="rounded border-gray-300 text-primary-500 focus:ring-primary-400 dark:border-gray-600 dark:bg-gray-900"
+                                aria-label="Seleccionar todos los clientes de esta página"
+                            >
+                        </th>
                         <th class="px-6 py-3">Cliente</th>
                         <th class="px-6 py-3">Proyectos</th>
                         <th class="px-6 py-3">Estado</th>
@@ -106,6 +137,15 @@
                         @endphp
                         <tr wire:key="client-row-{{ $client->id }}">
                             <td class="px-6 py-4">
+                                <input
+                                    type="checkbox"
+                                    wire:click="toggleSeleccion({{ $client->id }})"
+                                    @checked(in_array($client->id, $selectedClientIds, true))
+                                    class="rounded border-gray-300 text-primary-500 focus:ring-primary-400 dark:border-gray-600 dark:bg-gray-900"
+                                    aria-label="Seleccionar a {{ $client->name ?: 'este cliente' }}"
+                                >
+                            </td>
+                            <td class="px-6 py-4">
                                 <div class="flex items-center gap-3">
                                     @if ($client->photo_path)
                                         <img src="{{ Illuminate\Support\Facades\Storage::url($client->photo_path) }}" alt="{{ $client->name }}" class="h-9 w-9 shrink-0 rounded-full object-cover">
@@ -120,6 +160,9 @@
                                             @endif
                                             @if ($client->is_recurrente)
                                                 <span class="text-xs font-semibold text-emerald-500 dark:text-emerald-400">Recurrente</span>
+                                            @endif
+                                            @if ($client->is_moroso)
+                                                <span class="text-xs font-semibold text-rose-600 dark:text-rose-400">Moroso</span>
                                             @endif
                                         </div>
                                     </div>
@@ -143,7 +186,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                            <td colspan="6" class="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
                                 No se encontraron clientes con estos filtros.
                             </td>
                         </tr>

@@ -63,6 +63,55 @@
         />
     </div>
 
+    {{-- Balance del mes (brief: "tarjetas de ingresos variables del mes +
+         ingresos fijos - egresos variables - egresos fijos"): reutiliza las
+         2 clasificaciones fijo/variable que ya existen en la app —
+         RecurringIncome::recurrence del lado de ingresos (misma que
+         "Clientes fijos"), Expense::categoriaEsFija() del lado de egresos
+         (misma que el donut "Fijos vs Variables" de la pestaña Egresos). --}}
+    <div>
+        <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Balance del mes</h2>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Ingresos fijos y variables menos egresos fijos y variables — mes en curso.</p>
+
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+            <x-metric-card
+                icon="wallet"
+                icon-class="bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15 dark:text-emerald-300"
+                label="Ingresos fijos"
+                :value="'$'.number_format($balanceDelMes['ingresosFijos'], 2)"
+                hint="Clientes fijos, recurrencia mensual"
+            />
+            <x-metric-card
+                icon="chart"
+                icon-class="bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-300"
+                label="Ingresos variables"
+                :value="'$'.number_format($balanceDelMes['ingresosVariables'], 2)"
+                hint="Clientes fijos, recurrencia variable"
+            />
+            <x-metric-card
+                icon="layers"
+                icon-class="bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300"
+                label="Egresos fijos"
+                :value="'$'.number_format($balanceDelMes['egresosFijos'], 2)"
+                hint="Categorías fijas del mes"
+            />
+            <x-metric-card
+                icon="refresh"
+                icon-class="bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-300"
+                label="Egresos variables"
+                :value="'$'.number_format($balanceDelMes['egresosVariables'], 2)"
+                hint="Categorías variables del mes"
+            />
+            <x-metric-card
+                :icon="$balanceDelMes['total'] >= 0 ? 'arrow-up' : 'arrow-down'"
+                :icon-class="$balanceDelMes['total'] >= 0 ? 'bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-300'"
+                label="Balance del mes"
+                :value="($balanceDelMes['total'] >= 0 ? '+' : '').'$'.number_format($balanceDelMes['total'], 2)"
+                hint="Fijos + variables de ingresos menos egresos"
+            />
+        </div>
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Ingresos por mes (últimos 12 meses) --}}
         <div class="bg-white rounded-2xl shadow-sm p-6 dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10">

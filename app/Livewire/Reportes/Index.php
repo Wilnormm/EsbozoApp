@@ -5,6 +5,7 @@ namespace App\Livewire\Reportes;
 use App\Models\Client;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\RecurringIncome;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -89,7 +90,59 @@ class Index extends Component
             'ingresosPorMes' => $this->ingresosPorMes(),
             'facturasPorEstado' => $this->facturasPorEstado(),
             'topClientes' => $this->topClientes(),
+            'balanceDelMes' => $this->balanceDelMes(),
         ]);
+    }
+
+    /**
+     * Tarjetas de Balance (brief: "crear tarjetas de ingresos variables del
+     * mes + ingresos fijos - egresos variables - egresos fijos") — reutiliza
+     * las mismas 2 clasificaciones fijo/variable que YA existen en la app,
+     * cada una en su propio dominio, en vez de inventar una tercera:
+     *   - Ingresos: `RecurringIncome::recurrence` ('mensual'/'variable'),
+     *     la misma que alimenta la pestaña "Clientes fijos" de
+     *     `App\Livewire\Facturas\Index`.
+     *   - Egresos: `Expense::categoriaEsFija()`, la misma que alimenta el
+     *     donut "Fijos vs Variables" de la pestaña Egresos de ese mismo
+     *     componente.
+     * Balance = (ingresos fijos + variables) - (egresos fijos + variables).
+     *
+     * @return array{
+     *     ingresosFijos: float, ingresosVariables: float,
+     *     egresosFijos: float, egresosVariables: float,
+     *     total: float,
+     * }
+     */
+    public function balanceDelMes(): array
+    {
+        $ingresosFijos = (float) RecurringIncome::where('recurrence', 'mensual')->sum('amount');
+        $ingresosVariables = (float) RecurringIncome::where('recurrence', 'variable')->sum('amount');
+
+        $rangoMesActual = [now()->startOfMonth(), now()->endOfMonth()];
+
+        $egresosFijos = 0.0;
+        $egresosVariables = 0.0;
+
+        Expense::query()
+            ->whereBetween('date', $rangoMesActual)
+            ->selectRaw('category, SUM(amount) as total')
+            ->groupBy('category')
+            ->get()
+            ->each(function ($fila) use (&$egresosFijos, &$egresosVariables) {
+                if (Expense::categoriaEsFija($fila->category)) {
+                    $egresosFijos += (float) $fila->total;
+                } else {
+                    $egresosVariables += (float) $fila->total;
+                }
+            });
+
+        return [
+            'ingresosFijos' => $ingresosFijos,
+            'ingresosVariables' => $ingresosVariables,
+            'egresosFijos' => $egresosFijos,
+            'egresosVariables' => $egresosVariables,
+            'total' => round(($ingresosFijos + $ingresosVariables) - ($egresosFijos + $egresosVariables), 2),
+        ];
     }
 
     /**

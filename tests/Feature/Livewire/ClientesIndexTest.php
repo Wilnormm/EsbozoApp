@@ -134,6 +134,65 @@ class ClientesIndexTest extends TestCase
             ->assertViewHas('clients', fn ($clients) => $clients->currentPage() === 1 && $clients->pluck('id')->all() === [$match->id]);
     }
 
+    public function test_filtro_moroso_only_shows_clients_marked_as_moroso(): void
+    {
+        $user = User::factory()->create();
+        $moroso = Client::factory()->conDeuda()->create(['is_moroso' => true]);
+        Client::factory()->conDeuda()->create(['is_moroso' => false]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class, ['filtro' => 'moroso'])
+            ->assertViewHas('clients', fn ($clients) => $clients->pluck('id')->all() === [$moroso->id]);
+    }
+
+    public function test_marcar_como_morosos_flags_the_selected_clients_without_touching_status(): void
+    {
+        $user = User::factory()->create();
+        $uno = Client::factory()->conDeuda()->create();
+        $dos = Client::factory()->conDeuda()->create();
+        $noSeleccionado = Client::factory()->conDeuda()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('toggleSeleccion', $uno->id)
+            ->call('toggleSeleccion', $dos->id)
+            ->assertSet('selectedClientIds', [$uno->id, $dos->id])
+            ->call('marcarComoMorosos')
+            ->assertSet('selectedClientIds', []);
+
+        $this->assertTrue($uno->fresh()->is_moroso);
+        $this->assertTrue($dos->fresh()->is_moroso);
+        $this->assertFalse($noSeleccionado->fresh()->is_moroso);
+        // status sigue siendo el automático (con_deuda), is_moroso no lo pisa.
+        $this->assertSame('con_deuda', $uno->fresh()->status);
+    }
+
+    public function test_quitar_de_morosos_unflags_the_selected_clients(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->conDeuda()->create(['is_moroso' => true]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class, ['filtro' => 'moroso'])
+            ->call('toggleSeleccion', $client->id)
+            ->call('quitarDeMorosos');
+
+        $this->assertFalse($client->fresh()->is_moroso);
+    }
+
+    public function test_toggle_seleccion_twice_unselects_the_client(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('toggleSeleccion', $client->id)
+            ->assertSet('selectedClientIds', [$client->id])
+            ->call('toggleSeleccion', $client->id)
+            ->assertSet('selectedClientIds', []);
+    }
+
     public function test_eliminar_soft_deletes_the_client_and_removes_it_from_the_listing(): void
     {
         $user = User::factory()->create();
