@@ -8,6 +8,7 @@ use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\OutOfPocketExpense;
+use App\Models\OverheadExpense;
 use App\Models\PayrollPayment;
 use App\Models\RecurringIncome;
 use App\Models\User;
@@ -1058,6 +1059,22 @@ class Index extends Component
     }
 
     /**
+     * Mismo registro de gastos fijos diarios (Internet/Luz/Oficina) que usa
+     * `App\Livewire\Calculadora\Index` y `App\Livewire\Facturas\CotizadorModal`
+     * para el costo por hora/día — se reutiliza aquí solo para mostrar su
+     * total mensual en la tarjeta de Egresos, nunca se edita desde este
+     * componente (eso sigue viviendo en la Calculadora).
+     */
+    private function gastosFijosActuales(): OverheadExpense
+    {
+        return OverheadExpense::latestSetting() ?? new OverheadExpense([
+            'internet' => 0,
+            'luz' => 0,
+            'oficina' => 0,
+        ]);
+    }
+
+    /**
      * Segunda fila de métricas + gráficas de Egresos (brief: mockup con
      * "Gastos operativos/Promedio diario/Proyección fin de mes/Variación vs
      * mes anterior" + donut "Gasto por categoría" + "Top categorías" +
@@ -1312,6 +1329,7 @@ class Index extends Component
         $nominaMensualEstimada = null;
         $nominaPagadaEsteMes = null;
         $totalCombinadoGastos = null;
+        $gastosFijosEsbozoMensual = null;
 
         if (auth()->user()->role === 'admin') {
             $nominaMensualEstimada = (float) User::where('status', 'activo')->where('is_bot', false)->sum('salary');
@@ -1323,6 +1341,17 @@ class Index extends Component
             $totalCombinadoGastos = $this->resumenGastosPeriodo === 'historico'
                 ? $egresosTotales + (float) PayrollPayment::sum('amount')
                 : $egresosDelMes + $nominaPagadaEsteMes;
+
+            // Tarjeta "Gastos fijos de Esbozo" (brief: tarjeta de gastos
+            // fijos que paga la agencia) — Internet/Luz/Oficina configurados
+            // en la Calculadora (App\Models\OverheadExpense), mismo dato que
+            // alimenta el costo por hora/día ahí y en el Cotizador, pero acá
+            // se muestra su total MENSUAL (día × 30) para que sea comparable
+            // con el resto de tarjetas de Egresos. Distinto de "Gastos
+            // operativos" (suma de Expense registrados a mano en esta misma
+            // pestaña): esto es el overhead fijo de operar, no un gasto
+            // puntual.
+            $gastosFijosEsbozoMensual = round($this->gastosFijosActuales()->totalDiario() * 30, 2);
         }
 
         return view('livewire.facturas.index', [
@@ -1345,6 +1374,7 @@ class Index extends Component
             'nominaMensualEstimada' => $nominaMensualEstimada,
             'nominaPagadaEsteMes' => $nominaPagadaEsteMes,
             'totalCombinadoGastos' => $totalCombinadoGastos,
+            'gastosFijosEsbozoMensual' => $gastosFijosEsbozoMensual,
             'tasaCambio' => ExchangeRate::latestRate(),
         ]);
     }

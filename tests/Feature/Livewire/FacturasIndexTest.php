@@ -9,6 +9,7 @@ use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\OutOfPocketExpense;
+use App\Models\OverheadExpense;
 use App\Models\PayrollPayment;
 use App\Models\RecurringIncome;
 use App\Models\User;
@@ -534,6 +535,26 @@ class FacturasIndexTest extends TestCase
             ->test(Index::class)
             ->call('verEgresos')
             ->assertDontSee('Nómina pagada/estimada');
+    }
+
+    public function test_gastos_fijos_de_esbozo_card_shows_the_monthly_overhead_total_only_to_admins(): void
+    {
+        OverheadExpense::factory()->create(['internet' => 10, 'luz' => 5, 'oficina' => 15]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        // (10 + 5 + 15) * 30 = 900.00.
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertSee('Gastos fijos de Esbozo')
+            ->assertSee('900.00');
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('verEgresos')
+            ->assertDontSee('Gastos fijos de Esbozo');
     }
 
     public function test_ver_nomina_link_is_only_shown_to_admins_in_egresos_tab(): void

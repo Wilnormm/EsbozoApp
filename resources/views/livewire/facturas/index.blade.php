@@ -452,9 +452,10 @@
     @endif{{-- fin @if ($tab === 'ingresos') --}}
 
     @if ($tab === 'egresos')
-    {{-- Fila de KPIs de Egresos — 6 para admin (incluye Nómina), 5 para un
-         empleado (Nómina sigue siendo admin-only, Fase 3). --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-{{ auth()->user()->role === 'admin' ? '6' : '5' }} gap-5">
+    {{-- Fila de KPIs de Egresos — 7 para admin (incluye Nómina y Gastos fijos
+         de Esbozo), 5 para un empleado (ambas siguen siendo admin-only,
+         Fase 3: exponen salarios/overhead de la agencia). --}}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-{{ auth()->user()->role === 'admin' ? '7' : '5' }} gap-5">
         <x-metric-card
             icon="wallet"
             icon-class="bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-300"
@@ -468,6 +469,13 @@
                 label="Nómina pagada/estimada"
                 :value="$this->mostrarOMascara('$'.number_format($nominaMensualEstimada, 2))"
                 :hint="'vs '.$this->egresosMesReferenciaLabel().': '.$this->mostrarOMascara('$'.number_format($nominaPagadaEsteMes, 2))"
+            />
+            <x-metric-card
+                icon="layers"
+                icon-class="bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300"
+                label="Gastos fijos de Esbozo"
+                :value="$this->mostrarOMascara('$'.number_format($gastosFijosEsbozoMensual, 2))"
+                hint="Internet + Luz + Oficina, por mes"
             />
         @endif
         <x-metric-card
