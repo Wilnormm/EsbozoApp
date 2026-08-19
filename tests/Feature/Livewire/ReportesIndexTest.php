@@ -154,9 +154,35 @@ class ReportesIndexTest extends TestCase
         Livewire::test(Index::class)
             ->assertViewHas('resumen', function (array $resumen) {
                 return $resumen['ingresosTotales'] === 400.0
-                    && $resumen['totalFacturadoHistorico'] === 500.0 // 400 + 100, sin la anulada
+                    // Único cliente == cliente top: se resta a sí mismo (ver
+                    // test dedicado abajo para el caso con más de un cliente).
+                    && $resumen['totalFacturadoHistorico'] === 0.0
                     && $resumen['clienteTopNombre'] === 'Cliente Rentable'
                     && (float) $resumen['egresosTotales'] === 300.0;
+            });
+    }
+
+    /**
+     * Brief: "el total del cliente con mayor facturación no debe sumarse al
+     * total facturado histórico de la sección de balance" — con más de un
+     * cliente, el histórico debe reflejar el resto de la cartera SIN el top.
+     */
+    public function test_total_facturado_historico_excluye_al_cliente_de_mayor_facturacion(): void
+    {
+        $this->login();
+        $clienteTop = Client::factory()->create(['name' => 'Sharksia']);
+        $otroCliente = Client::factory()->create(['name' => 'Otro Cliente']);
+
+        Invoice::factory()->create(['client_id' => $clienteTop->id, 'status' => 'pagada', 'total' => 1000]);
+        Invoice::factory()->create(['client_id' => $otroCliente->id, 'status' => 'pagada', 'total' => 300]);
+        Invoice::factory()->create(['client_id' => $otroCliente->id, 'status' => 'pendiente', 'total' => 50]);
+
+        Livewire::test(Index::class)
+            ->assertViewHas('resumen', function (array $resumen) {
+                return $resumen['clienteTopNombre'] === 'Sharksia'
+                    && $resumen['clienteTopMonto'] === 1000.0
+                    // (1000 + 300 + 50) - 1000 = 350, solo "Otro Cliente".
+                    && $resumen['totalFacturadoHistorico'] === 350.0;
             });
     }
 
@@ -184,6 +210,62 @@ class ReportesIndexTest extends TestCase
                     // (800 + 120) - (100 + 70) = 750.
                     && $balance['total'] === 750.0;
             });
+    }
+
+    /**
+     * Brief: "una tarjeta con gráficos como el de tendencia de egresos, para
+     * cada uno" — ingresos fijos/variables se aproximan con facturas pagadas
+     * de clientes `is_recurrente` (RecurringIncome no tiene historial mes a
+     * mes), egresos fijos/variables reutilizan `Expense::categoriaEsFija()`.
+     */
+    public function test_balance_tendencias_separa_los_6_meses_por_fijo_variable(): void
+    {
+        $this->login();
+        $clienteFijo = Client::factory()->create(['is_recurrente' => true]);
+        $clienteVariable = Client::factory()->create(['is_recurrente' => false]);
+
+        $mesActual = now()->startOfMonth()->addDays(2);
+        $mesAnterior = now()->copy()->subMonthNoOverflow()->startOfMonth()->addDays(2);
+
+        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pagada', 'issue_date' => $mesActual, 'total' => 500]);
+        Invoice::factory()->create(['client_id' => $clienteVariable->id, 'status' => 'pagada', 'issue_date' => $mesActual, 'total' => 200]);
+        // Pendiente: no debe contar (solo 'pagada').
+        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pendiente', 'issue_date' => $mesActual, 'total' => 999]);
+        // Mes anterior: debe caer en un punto distinto de la serie.
+        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pagada', 'issue_date' => $mesAnterior, 'total' => 300]);
+
+        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 80, 'date' => $mesActual]);
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 40, 'date' => $mesActual]);
+
+        Livewire::test(Index::class)
+            ->assertViewHas('balanceTendencias', function (array $tendencias) use ($mesActual, $mesAnterior) {
+                $claveActual = $mesActual->locale('es')->translatedFormat('M Y');
+                $claveAnterior = $mesAnterior->locale('es')->translatedFormat('M Y');
+
+                $porMes = fn (array $serie, string $clave) => $serie['values'][array_search($clave, $serie['labels'], true)] ?? null;
+
+                return count($tendencias['ingresosFijos']['labels']) === 6
+                    && $porMes($tendencias['ingresosFijos'], $claveActual) === 500.0
+                    && $porMes($tendencias['ingresosFijos'], $claveAnterior) === 300.0
+                    && $porMes($tendencias['ingresosVariables'], $claveActual) === 200.0
+                    && $porMes($tendencias['egresosFijos'], $claveActual) === 80.0
+                    && $porMes($tendencias['egresosVariables'], $claveActual) === 40.0;
+            });
+    }
+
+    /**
+     * Regresión: la pestaña "Clientes fijos" faltaba en la botonera de esta
+     * página (brief: "haz que clientes fijos se mantenga y no desaparezca
+     * al entrar en balance") — sí vivía en facturas/index.blade.php.
+     */
+    public function test_la_pestana_clientes_fijos_sigue_visible_en_balance(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('reportes.index'))
+            ->assertSeeText('Clientes fijos')
+            ->assertSeeHtml(route('facturas.index', ['tab' => 'clientes_fijos']));
     }
 
     public function test_la_pagina_renderiza_correctamente_para_un_usuario_autenticado(): void

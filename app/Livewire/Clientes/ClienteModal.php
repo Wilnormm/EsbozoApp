@@ -99,6 +99,19 @@ class ClienteModal extends Component
      */
     public bool $isRecurrente = false;
 
+    /**
+     * Cliente clasificado como moroso (brief: "agregar la opción de poner
+     * como moroso" en el lápiz de editar cliente) — marca manual
+     * independiente de `status` (que sigue siendo 100% automático, ver
+     * footgun en el docblock de la clase): un cliente "con_deuda" se vuelve
+     * "moroso" solo cuando un admin lo marca a mano, la deuda no lo marca
+     * sola. Mismo patrón que `isVip`/`isRecurrente`, y misma columna
+     * `Client::is_moroso` que ya usa la acción masiva "Marcar como moroso"
+     * del listado (`App\Livewire\Clientes\Index`) — este toggle es la
+     * segunda forma de llegar al mismo dato, por cliente individual.
+     */
+    public bool $isMoroso = false;
+
     public string $notes = '';
 
     /**
@@ -151,6 +164,7 @@ class ClienteModal extends Component
         $this->estado = $client->manual_status;
         $this->isVip = $client->is_vip;
         $this->isRecurrente = $client->is_recurrente;
+        $this->isMoroso = $client->is_moroso;
         $this->notes = (string) $client->notes;
         $this->existingPhotoPath = $client->photo_path;
 
@@ -232,6 +246,7 @@ class ClienteModal extends Component
             'estado' => ['required', Rule::in(['activo', 'inactivo'])],
             'isVip' => ['boolean'],
             'isRecurrente' => ['boolean'],
+            'isMoroso' => ['boolean'],
             'notes' => ['nullable', 'string'],
             'photo' => ['nullable', 'image', 'max:2048'],
             'contacts' => ['nullable', 'array'],
@@ -315,6 +330,7 @@ class ClienteModal extends Component
             'type' => $this->type,
             'is_vip' => $this->isVip,
             'is_recurrente' => $this->isRecurrente,
+            'is_moroso' => $this->isMoroso,
             'photo_path' => $photoPath,
             'notes' => $this->notes !== '' ? $this->notes : null,
         ]);

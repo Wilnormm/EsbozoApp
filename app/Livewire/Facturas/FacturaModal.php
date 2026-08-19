@@ -177,11 +177,19 @@ class FacturaModal extends Component
             return;
         }
 
-        $this->clientName = $client->name;
+        // (string) en name/email: ambas columnas se volvieron nullable en
+        // `clients` (ver migración add_recurrente_photo_and_optional_fields,
+        // brief: "no debería ser obligatorio... registrar sin esos datos"),
+        // así que un cliente guardado sin ese dato es real y esperado —
+        // asignar null directo tiraba TypeError ("Cannot assign null to
+        // property ...::$clientName/$clientEmail of type string"), que
+        // Livewire renderizaba como si la página hubiera expirado en vez del
+        // error real. Mismo criterio que clientTaxId/clientAddress abajo.
+        $this->clientName = (string) $client->name;
         $this->clientTaxId = (string) $client->identification_number;
         $this->clientAddress = (string) $client->address;
         $this->clientPhone = $client->phone;
-        $this->clientEmail = $client->email;
+        $this->clientEmail = (string) $client->email;
         $this->clientCountry = $client->country;
     }
 

@@ -54,6 +54,7 @@ class Dashboard extends Component
             'proyectosActivos' => $activeProjects->take(3),
 
             'pagosPendientes' => $this->pagosPendientes(),
+            'deudaEnMora' => $this->deudaEnMora(),
 
             'ingresosMensuales' => $this->ingresosDelMes(now()),
             'ingresosVariacion' => $this->ingresosVariacion(),
@@ -100,10 +101,32 @@ class Dashboard extends Component
      * % de variación: no existe una foto histórica de "pagos pendientes" de
      * meses anteriores (es un saldo vivo, no una serie temporal), así que
      * inventar una comparación aquí violaría la regla de no fabricar datos.
+     *
+     * Excluye a los clientes marcados `is_moroso` (brief: "los clientes
+     * morosos no totalicen sus deudas en la tarjeta pagos pendientes... crea
+     * una tarjeta nueva con el total de deuda en mora") — su deuda vive
+     * aparte en {@see deudaEnMora()} para no mezclar "por cobrar normal" con
+     * "en mora" en el mismo número. `whereDoesntHave` (no `whereHas` con
+     * `is_moroso = false`) para no excluir por accidente facturas de un
+     * cliente eliminado (soft delete) que ya no matchea ninguna condición.
      */
     private function pagosPendientes(): float
     {
-        return (float) Invoice::whereIn('status', self::PENDING_INVOICE_STATUSES)->sum('total');
+        return (float) Invoice::whereIn('status', self::PENDING_INVOICE_STATUSES)
+            ->whereDoesntHave('client', fn ($q) => $q->where('is_moroso', true))
+            ->sum('total');
+    }
+
+    /**
+     * Contraparte de {@see pagosPendientes()}: deuda `pendiente`/`vencida`
+     * SOLO de clientes marcados `is_moroso` — tarjeta nueva en el
+     * escritorio, brief punto 1.
+     */
+    private function deudaEnMora(): float
+    {
+        return (float) Invoice::whereIn('status', self::PENDING_INVOICE_STATUSES)
+            ->whereHas('client', fn ($q) => $q->where('is_moroso', true))
+            ->sum('total');
     }
 
     /**

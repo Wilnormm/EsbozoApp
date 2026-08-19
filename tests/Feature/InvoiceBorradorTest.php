@@ -55,3 +55,19 @@ test('borrador queda excluido de total_facturado del cliente', function () {
 
     expect((float) $client->fresh()->total_facturado)->toBe(0.0);
 });
+
+/**
+ * Regresión de producción: `clients.name`/`clients.email` se volvieron
+ * nullable (brief: "no debería ser obligatorio... registrar sin esos
+ * datos"), pero `invoices.client_name`/`client_email` siguen siendo NOT
+ * NULL — sin el cast a string, esto violaba el constraint de la columna al
+ * crear el borrador de un cliente sin nombre/correo registrado.
+ */
+test('crea el borrador sin error para un cliente sin nombre ni correo', function () {
+    $client = Client::factory()->create(['name' => null, 'email' => null]);
+
+    $invoice = Invoice::borradorDelMes($client);
+
+    expect($invoice->client_name)->toBe('')
+        ->and($invoice->client_email)->toBe('');
+});

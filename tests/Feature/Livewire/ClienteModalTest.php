@@ -109,6 +109,30 @@ class ClienteModalTest extends TestCase
         $this->assertTrue(Client::where('phone', '555')->firstOrFail()->is_recurrente);
     }
 
+    public function test_it_saves_is_moroso(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(ClienteModal::class)
+            ->set('phone', '555')
+            ->set('country', 'México')
+            ->set('isMoroso', true)
+            ->call('guardar');
+
+        $this->assertTrue(Client::where('phone', '555')->firstOrFail()->is_moroso);
+    }
+
+    public function test_editar_precarga_el_estado_moroso_del_cliente(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create(['is_moroso' => true]);
+
+        Livewire::actingAs($user)
+            ->test(ClienteModal::class, ['clientId' => $client->id])
+            ->assertSet('isMoroso', true);
+    }
+
     public function test_it_uploads_a_profile_photo(): void
     {
         Storage::fake('public');

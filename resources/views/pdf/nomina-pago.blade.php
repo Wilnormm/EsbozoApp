@@ -113,8 +113,12 @@
     <div class="cols">
         <div class="col">
             <p class="section-title">Empleado</p>
-            <p><strong>{{ $payment->user->name }}</strong></p>
-            <p>{{ $payment->user->email }}</p>
+            {{-- $payment->user puede ser null si el empleado fue eliminado (SoftDeletes en
+                 App\Models\User) — el historial de pago se conserva igual. --}}
+            <p><strong>{{ $payment->user?->name ?? 'Empleado eliminado' }}</strong></p>
+            @if ($payment->user?->email)
+                <p>{{ $payment->user->email }}</p>
+            @endif
         </div>
         <div class="col">
             <p class="section-title">Detalles del pago</p>

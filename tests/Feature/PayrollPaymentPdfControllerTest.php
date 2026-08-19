@@ -46,4 +46,23 @@ class PayrollPaymentPdfControllerTest extends TestCase
 
         $this->actingAs($employee)->get(route('nomina.pagos.pdf', $payment))->assertForbidden();
     }
+
+    /**
+     * Regresión: `$payment->user` es null si el empleado dueño del pago fue
+     * eliminado (SoftDeletes en App\Models\User) — el PDF debe seguir
+     * generándose para el admin en vez de tirar "Attempt to read property
+     * 'name' on null".
+     */
+    public function test_admin_can_download_a_receipt_of_a_deleted_employee(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $employee = User::factory()->create();
+        $payment = PayrollPayment::factory()->create(['user_id' => $employee->id]);
+        $employee->delete();
+
+        $response = $this->actingAs($admin)->get(route('nomina.pagos.pdf', $payment));
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
 }

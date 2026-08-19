@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\RecurringIncome;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -91,7 +92,80 @@ class Index extends Component
             'facturasPorEstado' => $this->facturasPorEstado(),
             'topClientes' => $this->topClientes(),
             'balanceDelMes' => $this->balanceDelMes(),
+            'balanceTendencias' => $this->balanceTendencias(),
         ]);
+    }
+
+    /**
+     * 4 tendencias (últimos 6 meses) de las categorías de {@see balanceDelMes()}
+     * — brief: "crees una tarjeta con gráficos como el de tendencia de
+     * egresos, para cada uno" — mismo patrón de 6 meses que
+     * `App\Livewire\Facturas\Index::egresosSegundaFila()['tendencia']`.
+     *
+     * Ingresos fijos/variables: `RecurringIncome` NO tiene historial mes a
+     * mes (es una tabla de estado ACTUAL, no una serie temporal), así que
+     * se aproxima con facturas PAGADAS reales de clientes marcados
+     * `is_recurrente` — decisión explícita del usuario: preferir un dato
+     * real con dimensión de tiempo, aunque el mes actual no calce exacto
+     * con `balanceDelMes()['ingresosFijos']` (que sí usa `RecurringIncome`),
+     * sobre inventar una serie temporal que no existe.
+     *
+     * Egresos fijos/variables: mismo criterio que `egresosSegundaFila()`
+     * (`Expense::categoriaEsFija()`), que sí tiene historial real por mes.
+     *
+     * @return array<string, array{labels: array<int, string>, values: array<int, float>}>
+     */
+    public function balanceTendencias(): array
+    {
+        $meses = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $meses[] = now()->copy()->subMonthsNoOverflow($i);
+        }
+
+        $labels = array_map(fn (Carbon $mes) => $mes->locale('es')->translatedFormat('M Y'), $meses);
+
+        $ingresosFijos = [];
+        $ingresosVariables = [];
+        $egresosFijos = [];
+        $egresosVariables = [];
+
+        foreach ($meses as $mes) {
+            $rango = [$mes->copy()->startOfMonth(), $mes->copy()->endOfMonth()];
+
+            $ingresosFijos[] = (float) Invoice::where('status', 'pagada')
+                ->whereBetween('issue_date', $rango)
+                ->whereHas('client', fn ($q) => $q->where('is_recurrente', true))
+                ->sum('total');
+
+            $ingresosVariables[] = (float) Invoice::where('status', 'pagada')
+                ->whereBetween('issue_date', $rango)
+                ->whereDoesntHave('client', fn ($q) => $q->where('is_recurrente', true))
+                ->sum('total');
+
+            $porCategoria = Expense::whereBetween('date', $rango)
+                ->selectRaw('category, SUM(amount) as total')
+                ->groupBy('category')
+                ->get();
+
+            $fijosMes = 0.0;
+            $variablesMes = 0.0;
+            foreach ($porCategoria as $fila) {
+                if (Expense::categoriaEsFija($fila->category)) {
+                    $fijosMes += (float) $fila->total;
+                } else {
+                    $variablesMes += (float) $fila->total;
+                }
+            }
+            $egresosFijos[] = round($fijosMes, 2);
+            $egresosVariables[] = round($variablesMes, 2);
+        }
+
+        return [
+            'ingresosFijos' => ['labels' => $labels, 'values' => $ingresosFijos],
+            'ingresosVariables' => ['labels' => $labels, 'values' => $ingresosVariables],
+            'egresosFijos' => ['labels' => $labels, 'values' => $egresosFijos],
+            'egresosVariables' => ['labels' => $labels, 'values' => $egresosVariables],
+        ];
     }
 
     /**
@@ -160,14 +234,24 @@ class Index extends Component
         $topClientes = $this->topClientesOrdenados();
         $clienteTop = $topClientes->first();
 
+        // Misma regla de negocio que Client::total_facturado (excluye
+        // anuladas y borradores), pero a nivel global — no existe un
+        // accessor global equivalente, así que se agrega directo en vez de
+        // sumar el accessor por-cliente en un loop (misma fórmula, sin loop
+        // N+1).
+        $totalFacturadoHistoricoConTodos = (float) Invoice::whereNotIn('status', ['anulada', 'borrador'])->sum('total');
+
+        // Brief: "el total del cliente con mayor facturación no debe
+        // sumarse al total facturado histórico de la sección de balance" —
+        // se resta el `total_facturado` del cliente top (misma fórmula de
+        // exclusión que el total global, así que restar es exacto, no una
+        // aproximación) para que ese número refleje el resto de la cartera
+        // sin el outlier de mayor concentración.
+        $totalFacturadoHistorico = round($totalFacturadoHistoricoConTodos - ($clienteTop?->total_facturado ?? 0.0), 2);
+
         return [
             'ingresosTotales' => (float) Invoice::where('status', 'pagada')->sum('total'),
-            // Misma regla de negocio que Client::total_facturado (excluye
-            // anuladas y borradores), pero a nivel global — no existe un
-            // accessor global equivalente, así que se agrega directo en vez
-            // de sumar el accessor por-cliente en un loop (misma fórmula,
-            // sin loop N+1).
-            'totalFacturadoHistorico' => (float) Invoice::whereNotIn('status', ['anulada', 'borrador'])->sum('total'),
+            'totalFacturadoHistorico' => $totalFacturadoHistorico,
             'clienteTopNombre' => $clienteTop?->name,
             'clienteTopMonto' => $clienteTop?->total_facturado ?? 0.0,
             'egresosTotales' => (float) Expense::sum('amount'),

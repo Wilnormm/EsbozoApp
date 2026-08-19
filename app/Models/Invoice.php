@@ -179,7 +179,13 @@ class Invoice extends Model
 
         return static::crearFacturaConItems([
             'client_id' => $client->id,
-            'client_name' => $client->name,
+            // (string) en name/email: igual que `client_tax_id` abajo, esas
+            // columnas SÍ son NOT NULL aquí (a diferencia de `clients.name`/
+            // `clients.email`, que se volvieron nullable — ver footgun en
+            // FacturaModal::updatedClientId()) — un cliente guardado sin
+            // nombre/correo tiraría una violación de constraint NOT NULL al
+            // crear su borrador si se pasara null tal cual.
+            'client_name' => (string) $client->name,
             // `client_tax_id` es NOT NULL en el esquema (nunca se hizo
             // nullable, a diferencia de address/city) — el form normal
             // (FacturaModal) siempre lo manda como '' cuando queda en
@@ -188,7 +194,7 @@ class Invoice extends Model
             'client_address' => $client->address,
             'client_city' => $client->city,
             'client_phone' => $client->phone,
-            'client_email' => $client->email,
+            'client_email' => (string) $client->email,
             'client_country' => $client->country,
             'issue_date' => now(),
             'payment_method' => 'transferencia',

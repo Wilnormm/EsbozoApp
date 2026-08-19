@@ -158,7 +158,11 @@
                 <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
                     @forelse ($pagos as $pago)
                         <tr wire:key="pago-row-{{ $pago->id }}">
-                            <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">{{ $pago->user->name }}</td>
+                            {{-- $pago->user puede ser null: PayrollPayment.user_id apunta a un
+                                 User que usa SoftDeletes (App\Models\User), así que un empleado
+                                 eliminado desaparece de la relación aunque su historial de pagos
+                                 se conserve — ver mismo caso en resources/views/pdf/nomina-pago.blade.php. --}}
+                            <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">{{ $pago->user?->name ?? 'Empleado eliminado' }}</td>
                             <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ $pago->concept }}</td>
                             <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ $pago->payment_date->format('d M Y') }}</td>
                             <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format((float) $pago->amount, 2)) }}</td>

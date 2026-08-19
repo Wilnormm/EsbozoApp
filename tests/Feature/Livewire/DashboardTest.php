@@ -197,6 +197,29 @@ class DashboardTest extends TestCase
             ->assertViewHas('pagosPendientes', 150.0);
     }
 
+    /**
+     * Brief: "los clientes morosos no totalicen sus deudas en la tarjeta
+     * pagos pendientes... crea una tarjeta nueva con el total de deuda en
+     * mora" — la deuda de un cliente moroso se mueve a `deudaEnMora`, no
+     * desaparece.
+     */
+    public function test_pagos_pendientes_excluye_deuda_de_clientes_morosos(): void
+    {
+        $user = User::factory()->create();
+
+        $clienteNormal = Client::factory()->create(['is_moroso' => false]);
+        $clienteMoroso = Client::factory()->create(['is_moroso' => true]);
+
+        Invoice::factory()->create(['client_id' => $clienteNormal->id, 'status' => 'pendiente', 'total' => 100]);
+        Invoice::factory()->create(['client_id' => $clienteMoroso->id, 'status' => 'pendiente', 'total' => 40]);
+        Invoice::factory()->create(['client_id' => $clienteMoroso->id, 'status' => 'vencida', 'total' => 60]);
+
+        Livewire::actingAs($user)
+            ->test(Dashboard::class)
+            ->assertViewHas('pagosPendientes', 100.0)
+            ->assertViewHas('deudaEnMora', 100.0);
+    }
+
     public function test_ingresos_mensuales_solo_suma_facturas_pagadas_del_mes_actual(): void
     {
         $user = User::factory()->create();

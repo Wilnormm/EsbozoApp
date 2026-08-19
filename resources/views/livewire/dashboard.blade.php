@@ -38,7 +38,7 @@
             admin-only (brief: "los usuarios no deben tener acceso a
             finanzas"), así que un empleado ve solo 2 tarjetas.
         --}}
-        <div class="grid grid-cols-1 sm:grid-cols-2 {{ auth()->user()->role === 'admin' ? 'lg:grid-cols-4' : '' }} gap-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 {{ auth()->user()->role === 'admin' ? 'lg:grid-cols-5' : '' }} gap-5">
             <x-metric-card
                 icon="users"
                 icon-class="bg-orange-50 text-orange-500 dark:bg-orange-500/15 dark:text-orange-300"
@@ -58,6 +58,14 @@
                     icon-class="bg-purple-50 text-purple-500 dark:bg-purple-500/15 dark:text-purple-300"
                     label="Pagos pendientes"
                     :value="'$'.number_format($pagosPendientes)"
+                    hint="Sin clientes morosos"
+                />
+                <x-metric-card
+                    icon="ban"
+                    icon-class="bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"
+                    label="Deuda en mora"
+                    :value="'$'.number_format($deudaEnMora)"
+                    hint="Solo clientes morosos"
                 />
                 <x-metric-card
                     icon="chart"

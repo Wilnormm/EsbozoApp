@@ -32,6 +32,26 @@ class NominaIndexTest extends TestCase
         $this->actingAs($admin)->get(route('nomina.index'))->assertOk();
     }
 
+    /**
+     * Regresión de producción: `PayrollPayment.user_id` sigue apuntando a un
+     * `User` con SoftDeletes — si ese empleado se elimina, `$pago->user`
+     * pasa a ser null (la relación respeta el global scope de SoftDeletes)
+     * y `$pago->user->name` sin null-safe tiraba "Attempt to read property
+     * 'name' on null" al cargar el historial de pagos.
+     */
+    public function test_historial_de_pagos_no_falla_si_el_empleado_fue_eliminado(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $empleado = User::factory()->create(['name' => 'Empleado Eliminado']);
+        PayrollPayment::factory()->create(['user_id' => $empleado->id]);
+        $empleado->delete();
+
+        $this->actingAs($admin)
+            ->get(route('nomina.index'))
+            ->assertOk()
+            ->assertSeeText('Empleado eliminado');
+    }
+
     public function test_lists_all_employees(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

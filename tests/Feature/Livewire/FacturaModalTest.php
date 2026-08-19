@@ -82,6 +82,28 @@ class FacturaModalTest extends TestCase
             ->assertSet('clientCountry', 'Chile');
     }
 
+    /**
+     * Regresión de producción: `clients.name`/`clients.email` se volvieron
+     * nullable (brief: "no debería ser obligatorio... registrar sin esos
+     * datos"), pero `updatedClientId()` asignaba esos valores directo a
+     * propiedades tipadas `string` (no nullable) — un cliente guardado sin
+     * nombre o sin correo tiraba un TypeError ("Cannot assign null to
+     * property ...::$clientName/$clientEmail of type string") que Livewire
+     * mostraba como si la sesión hubiera expirado en vez del error real.
+     */
+    public function test_seleccionar_un_cliente_sin_nombre_ni_correo_no_lanza_error(): void
+    {
+        $user = User::factory()->create();
+        $client = Client::factory()->create(['name' => null, 'email' => null]);
+
+        Livewire::actingAs($user)
+            ->test(FacturaModal::class)
+            ->set('clientId', $client->id)
+            ->assertHasNoErrors()
+            ->assertSet('clientName', '')
+            ->assertSet('clientEmail', '');
+    }
+
     public function test_guardar_saves_the_client_address_from_the_form(): void
     {
         $user = User::factory()->create();

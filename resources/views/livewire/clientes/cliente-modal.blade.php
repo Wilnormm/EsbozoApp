@@ -131,7 +131,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="flex items-center justify-between rounded-2xl border border-gray-100 px-4 py-3 dark:border-gray-700">
                     <div>
                         <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">Cliente VIP</p>
@@ -152,6 +152,18 @@
                     <label class="relative inline-flex cursor-pointer items-center shrink-0">
                         <input type="checkbox" wire:model="isRecurrente" class="peer sr-only">
                         <div class="h-6 w-11 rounded-full bg-gray-200 transition peer-checked:bg-primary-500 dark:bg-gray-700"></div>
+                        <div class="absolute left-1 h-4 w-4 rounded-full bg-white transition peer-checked:translate-x-5"></div>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-between rounded-2xl border border-gray-100 px-4 py-3 dark:border-gray-700">
+                    <div>
+                        <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">Cliente moroso</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Márcalo si este cliente es moroso — se separa de los pendientes normales.</p>
+                    </div>
+                    <label class="relative inline-flex cursor-pointer items-center shrink-0">
+                        <input type="checkbox" wire:model="isMoroso" class="peer sr-only">
+                        <div class="h-6 w-11 rounded-full bg-gray-200 transition peer-checked:bg-rose-600 dark:bg-gray-700"></div>
                         <div class="absolute left-1 h-4 w-4 rounded-full bg-white transition peer-checked:translate-x-5"></div>
                     </label>
                 </div>
