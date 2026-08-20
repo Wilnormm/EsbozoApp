@@ -35,6 +35,12 @@ class Expense extends Model
     public static function categorias(): array
     {
         return [
+            // Categoría explícita para gastos fijos generales de la agencia
+            // (renta, suscripciones, etc.) — brief: "los gastos fijos deben
+            // registrarse en una categoría de gastos fijos", NO mediante la
+            // Calculadora (App\Models\OverheadExpense es un dato distinto:
+            // costo por hora/día de un empleado, no un egreso real).
+            'gastos_fijos' => 'Gastos fijos',
             'hosting_servidores' => 'Hosting & Servidores',
             'servicios' => 'Servicios',
             'nomina' => 'Nómina',
@@ -52,7 +58,7 @@ class Expense extends Model
      */
     public static function categoriaEsFija(string $categoria): bool
     {
-        return in_array($categoria, ['hosting_servidores', 'servicios', 'nomina'], true);
+        return in_array($categoria, ['gastos_fijos', 'hosting_servidores', 'servicios', 'nomina'], true);
     }
 
     /**

@@ -102,13 +102,20 @@ class Index extends Component
      * egresos, para cada uno" — mismo patrón de 6 meses que
      * `App\Livewire\Facturas\Index::egresosSegundaFila()['tendencia']`.
      *
-     * Ingresos fijos/variables: `RecurringIncome` NO tiene historial mes a
-     * mes (es una tabla de estado ACTUAL, no una serie temporal), así que
-     * se aproxima con facturas PAGADAS reales de clientes marcados
-     * `is_recurrente` — decisión explícita del usuario: preferir un dato
-     * real con dimensión de tiempo, aunque el mes actual no calce exacto
-     * con `balanceDelMes()['ingresosFijos']` (que sí usa `RecurringIncome`),
-     * sobre inventar una serie temporal que no existe.
+     * Ingresos fijos/variables: usa `RecurringIncome` directo (misma fuente
+     * que `balanceDelMes()`), NO facturas — brief explícito del usuario:
+     * "los ingresos fijos deben venir de estos clientes [Ingresos mensuales
+     * fijos]... aunque en la gráfica no se muestra nada" (con facturas, la
+     * gráfica salía vacía porque ese presupuesto recurrente es independiente
+     * de si ya se facturó o no, ver docblock de `App\Models\RecurringIncome`).
+     * `RecurringIncome` no guarda historial mes a mes (es una tabla de
+     * estado ACTUAL), así que cada punto de la serie es "cuánto de ese
+     * presupuesto YA EXISTÍA a fin de ese mes" (filtrando por `created_at`
+     * de las filas que hoy siguen existiendo) — el punto MÁS RECIENTE
+     * siempre calza exacto con la tarjeta de `balanceDelMes()`, y los
+     * anteriores son la mejor reconstrucción real posible sin inventar una
+     * serie que no existe (una fila eliminada no puede reconstruirse: no
+     * hay soft deletes en `recurring_incomes`).
      *
      * Egresos fijos/variables: mismo criterio que `egresosSegundaFila()`
      * (`Expense::categoriaEsFija()`), que sí tiene historial real por mes.
@@ -131,16 +138,15 @@ class Index extends Component
 
         foreach ($meses as $mes) {
             $rango = [$mes->copy()->startOfMonth(), $mes->copy()->endOfMonth()];
+            $finDeMes = $rango[1];
 
-            $ingresosFijos[] = (float) Invoice::where('status', 'pagada')
-                ->whereBetween('issue_date', $rango)
-                ->whereHas('client', fn ($q) => $q->where('is_recurrente', true))
-                ->sum('total');
+            $ingresosFijos[] = (float) RecurringIncome::where('recurrence', 'mensual')
+                ->where('created_at', '<=', $finDeMes)
+                ->sum('amount');
 
-            $ingresosVariables[] = (float) Invoice::where('status', 'pagada')
-                ->whereBetween('issue_date', $rango)
-                ->whereDoesntHave('client', fn ($q) => $q->where('is_recurrente', true))
-                ->sum('total');
+            $ingresosVariables[] = (float) RecurringIncome::where('recurrence', 'variable')
+                ->where('created_at', '<=', $finDeMes)
+                ->sum('amount');
 
             $porCategoria = Expense::whereBetween('date', $rango)
                 ->selectRaw('category, SUM(amount) as total')

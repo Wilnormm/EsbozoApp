@@ -218,36 +218,53 @@ class ReportesIndexTest extends TestCase
      * de clientes `is_recurrente` (RecurringIncome no tiene historial mes a
      * mes), egresos fijos/variables reutilizan `Expense::categoriaEsFija()`.
      */
-    public function test_balance_tendencias_separa_los_6_meses_por_fijo_variable(): void
+    /**
+     * Brief: "los ingresos fijos deben venir de estos clientes [Ingresos
+     * mensuales fijos]... en la gráfica no se muestra nada" — antes se
+     * aproximaba con facturas por cliente recurrente y salía vacía, porque
+     * ese presupuesto (RecurringIncome) es independiente de si ya se
+     * facturó o no. Ahora usa RecurringIncome directo, reconstruyendo cada
+     * punto de la serie por `created_at` de las filas que hoy existen.
+     */
+    public function test_balance_tendencias_usa_recurring_income_reconstruido_por_created_at(): void
     {
         $this->login();
-        $clienteFijo = Client::factory()->create(['is_recurrente' => true]);
-        $clienteVariable = Client::factory()->create(['is_recurrente' => false]);
+        $cliente = Client::factory()->create();
 
-        $mesActual = now()->startOfMonth()->addDays(2);
-        $mesAnterior = now()->copy()->subMonthNoOverflow()->startOfMonth()->addDays(2);
+        $mesActual = now();
+        $hace3Meses = now()->copy()->subMonthsNoOverflow(3);
+        $hace5Meses = now()->copy()->subMonthsNoOverflow(5);
 
-        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pagada', 'issue_date' => $mesActual, 'total' => 500]);
-        Invoice::factory()->create(['client_id' => $clienteVariable->id, 'status' => 'pagada', 'issue_date' => $mesActual, 'total' => 200]);
-        // Pendiente: no debe contar (solo 'pagada').
-        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pendiente', 'issue_date' => $mesActual, 'total' => 999]);
-        // Mes anterior: debe caer en un punto distinto de la serie.
-        Invoice::factory()->create(['client_id' => $clienteFijo->id, 'status' => 'pagada', 'issue_date' => $mesAnterior, 'total' => 300]);
+        // Existe desde hace 3 meses: cuenta en ese punto y en todos los posteriores.
+        RecurringIncome::factory()->create(['client_id' => $cliente->id, 'recurrence' => 'mensual', 'amount' => 500])
+            ->forceFill(['created_at' => $hace3Meses])->saveQuietly();
 
-        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 80, 'date' => $mesActual]);
-        Expense::factory()->create(['category' => 'marketing', 'amount' => 40, 'date' => $mesActual]);
+        // Creada este mes: solo cuenta en el punto actual.
+        RecurringIncome::factory()->create(['client_id' => $cliente->id, 'recurrence' => 'mensual', 'amount' => 300])
+            ->forceFill(['created_at' => $mesActual])->saveQuietly();
+
+        RecurringIncome::factory()->create(['client_id' => $cliente->id, 'recurrence' => 'variable', 'amount' => 120])
+            ->forceFill(['created_at' => $mesActual])->saveQuietly();
+
+        Expense::factory()->create(['category' => 'hosting_servidores', 'amount' => 80, 'date' => now()]);
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 40, 'date' => now()]);
 
         Livewire::test(Index::class)
-            ->assertViewHas('balanceTendencias', function (array $tendencias) use ($mesActual, $mesAnterior) {
+            ->assertViewHas('balanceTendencias', function (array $tendencias) use ($mesActual, $hace3Meses, $hace5Meses) {
                 $claveActual = $mesActual->locale('es')->translatedFormat('M Y');
-                $claveAnterior = $mesAnterior->locale('es')->translatedFormat('M Y');
+                $claveHace3 = $hace3Meses->locale('es')->translatedFormat('M Y');
+                $claveHace5 = $hace5Meses->locale('es')->translatedFormat('M Y');
 
                 $porMes = fn (array $serie, string $clave) => $serie['values'][array_search($clave, $serie['labels'], true)] ?? null;
 
                 return count($tendencias['ingresosFijos']['labels']) === 6
-                    && $porMes($tendencias['ingresosFijos'], $claveActual) === 500.0
-                    && $porMes($tendencias['ingresosFijos'], $claveAnterior) === 300.0
-                    && $porMes($tendencias['ingresosVariables'], $claveActual) === 200.0
+                    // Punto actual: la fila de hace 3 meses (500) + la nueva (300).
+                    && $porMes($tendencias['ingresosFijos'], $claveActual) === 800.0
+                    // Hace 3 meses: solo existía la fila antigua.
+                    && $porMes($tendencias['ingresosFijos'], $claveHace3) === 500.0
+                    // Hace 5 meses: ninguna fila existía todavía.
+                    && $porMes($tendencias['ingresosFijos'], $claveHace5) === 0.0
+                    && $porMes($tendencias['ingresosVariables'], $claveActual) === 120.0
                     && $porMes($tendencias['egresosFijos'], $claveActual) === 80.0
                     && $porMes($tendencias['egresosVariables'], $claveActual) === 40.0;
             });

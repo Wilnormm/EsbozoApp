@@ -475,7 +475,7 @@
                 icon-class="bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300"
                 label="Gastos fijos de Esbozo"
                 :value="$this->mostrarOMascara('$'.number_format($gastosFijosEsbozoMensual, 2))"
-                hint="Internet + Luz + Oficina, por mes"
+                :hint="'Categoría \'Gastos fijos\', '.$this->egresosMesReferenciaLabel()"
             />
         @endif
         <x-metric-card
@@ -641,13 +641,15 @@
     </div>
 
     @if (auth()->user()->role === 'admin' && $gastosFijosEsbozo)
-        {{-- Sección "Gastos fijos de Esbozo" (brief: "crea una sección de
-             gastos fijos que paga Esbozo") — desglose de Internet/Luz/Oficina
-             (App\Models\OverheadExpense), mismo overhead que alimenta el
-             costo por hora/día en la Calculadora y el Cotizador. Se edita
-             solo desde la Calculadora (fuente única de este dato, brief
-             original la definió ahí) — este bloque es de solo lectura, con
-             un link directo para no duplicar el form de edición aquí. --}}
+        {{-- Sección "Gastos fijos de Esbozo" (brief: "los gastos fijos deben
+             ser introducidos mediante un formulario al administrador, no
+             mediante la calculadora de gastos fijos... deben registrarse en
+             una categoría de gastos fijos") — egresos reales (Expense) bajo
+             la categoría "Gastos fijos", agregados/editados con el mismo
+             form "+ Egreso" de esta pestaña. A propósito YA NO usa
+             App\Models\OverheadExpense (dato de la Calculadora: costo por
+             hora/día de un empleado para ganancia/pérdida de un proyecto,
+             un concepto distinto de un egreso real). --}}
         <div class="bg-white rounded-2xl shadow-sm dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-6">
             <div class="flex items-center justify-between">
                 <div>
@@ -655,47 +657,39 @@
                         <x-icon name="layers" class="h-4 w-4 text-gray-400" />
                         Gastos fijos de Esbozo
                     </h3>
-                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Overhead mensual de operar la agencia — Internet, Luz y Oficina.</p>
+                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Egresos de {{ $this->egresosMesReferenciaLabel() }} bajo la categoría "Gastos fijos".</p>
                 </div>
-                <a href="{{ route('calculadora.index') }}" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
-                    <x-icon name="pencil" class="h-3.5 w-3.5" />
-                    Editar en Calculadora
-                </a>
+                <button type="button" wire:click="crearEgreso" class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50">
+                    <x-icon name="plus" class="h-3.5 w-3.5" />
+                    Agregar
+                </button>
             </div>
 
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-300">
-                        <x-icon name="wifi" class="h-4 w-4" />
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Internet</p>
-                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['internet'], 2)) }}</p>
+            <div class="mt-4 divide-y divide-gray-50 dark:divide-gray-700">
+                @forelse ($gastosFijosEsbozo as $gasto)
+                    <div wire:key="gasto-fijo-{{ $gasto->id }}" class="group flex items-center justify-between gap-2 py-2.5 text-sm">
+                        <div class="min-w-0">
+                            <p class="truncate font-semibold text-gray-900 dark:text-gray-100">{{ $gasto->concept }}</p>
+                            <p class="text-xs text-gray-400 dark:text-gray-500">{{ $gasto->provider ?: 'Sin proveedor' }} · {{ $gasto->date->format('d M Y') }}</p>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <span class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format((float) $gasto->amount, 2)) }}</span>
+                            <button type="button" wire:click="editarEgreso({{ $gasto->id }})" class="text-gray-300 opacity-0 group-hover:opacity-100 hover:text-gray-700 dark:hover:text-gray-200" aria-label="Editar gasto fijo">
+                                <x-icon name="pencil" class="h-3.5 w-3.5" />
+                            </button>
+                            <button type="button" wire:click="confirmarEliminarEgreso({{ $gasto->id }})" class="text-gray-300 opacity-0 group-hover:opacity-100 hover:text-red-600 dark:hover:text-red-400" aria-label="Eliminar gasto fijo">
+                                <x-icon name="trash" class="h-3.5 w-3.5" />
+                            </button>
+                        </div>
                     </div>
-                </div>
-                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-300">
-                        <x-icon name="bolt" class="h-4 w-4" />
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Luz</p>
-                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['luz'], 2)) }}</p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 px-4 py-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-50 text-purple-500 dark:bg-purple-500/15 dark:text-purple-300">
-                        <x-icon name="folder" class="h-4 w-4" />
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Oficina</p>
-                        <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['oficina'], 2)) }}</p>
-                    </div>
-                </div>
+                @empty
+                    <p class="py-3 text-xs text-gray-400 dark:text-gray-500">Aún no hay gastos fijos registrados en {{ $this->egresosMesReferenciaLabel() }}.</p>
+                @endforelse
             </div>
 
             <div class="mt-4 flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
                 <span class="text-sm text-gray-500 dark:text-gray-400">Total mensual:</span>
-                <span class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozo['total'], 2)) }}</span>
+                <span class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ $this->mostrarOMascara('$'.number_format($gastosFijosEsbozoMensual, 2)) }}</span>
             </div>
         </div>
     @endif

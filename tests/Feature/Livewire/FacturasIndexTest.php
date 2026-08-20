@@ -9,7 +9,6 @@ use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\OutOfPocketExpense;
-use App\Models\OverheadExpense;
 use App\Models\PayrollPayment;
 use App\Models\RecurringIncome;
 use App\Models\User;
@@ -537,19 +536,27 @@ class FacturasIndexTest extends TestCase
             ->assertDontSee('Nómina pagada/estimada');
     }
 
-    public function test_gastos_fijos_de_esbozo_card_shows_the_monthly_overhead_total_only_to_admins(): void
+    /**
+     * Brief: "los gastos fijos deben ser introducidos mediante un
+     * formulario al administrador, no mediante la calculadora de gastos
+     * fijos... deben registrarse en una categoría de gastos fijos" —
+     * reemplaza el enfoque anterior basado en OverheadExpense/Calculadora.
+     */
+    public function test_gastos_fijos_de_esbozo_card_sums_expenses_in_that_category_only_for_admins(): void
     {
-        OverheadExpense::factory()->create(['internet' => 10, 'luz' => 5, 'oficina' => 15]);
-
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['role' => 'user']);
 
-        // (10 + 5 + 15) * 30 = 900.00.
+        Expense::factory()->create(['category' => 'gastos_fijos', 'amount' => 300, 'date' => now()]);
+        Expense::factory()->create(['category' => 'gastos_fijos', 'amount' => 150, 'date' => now()]);
+        // Otra categoría: no debe contar aquí.
+        Expense::factory()->create(['category' => 'marketing', 'amount' => 999, 'date' => now()]);
+
         Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('verEgresos')
             ->assertSee('Gastos fijos de Esbozo')
-            ->assertSee('900.00');
+            ->assertSee('450.00');
 
         Livewire::actingAs($user)
             ->test(Index::class)
@@ -557,27 +564,27 @@ class FacturasIndexTest extends TestCase
             ->assertDontSee('Gastos fijos de Esbozo');
     }
 
-    public function test_gastos_fijos_de_esbozo_section_shows_the_internet_luz_oficina_breakdown_only_to_admins(): void
+    public function test_gastos_fijos_de_esbozo_section_lists_the_individual_expenses(): void
     {
-        OverheadExpense::factory()->create(['internet' => 10, 'luz' => 5, 'oficina' => 15]);
-
         $admin = User::factory()->create(['role' => 'admin']);
-        $user = User::factory()->create(['role' => 'user']);
+
+        Expense::factory()->create(['category' => 'gastos_fijos', 'concept' => 'Arriendo oficina', 'amount' => 500, 'date' => now()]);
 
         Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('verEgresos')
-            ->assertSee('Internet')
-            ->assertSee('300.00') // 10 * 30
-            ->assertSee('Luz')
-            ->assertSee('150.00') // 5 * 30
-            ->assertSee('Oficina')
-            ->assertSee('450.00'); // 15 * 30
+            ->assertSee('Arriendo oficina')
+            ->assertSee('500.00');
+    }
 
-        Livewire::actingAs($user)
+    public function test_gastos_fijos_de_esbozo_section_shows_an_empty_state_without_expenses_in_that_category(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('verEgresos')
-            ->assertDontSee('Gastos fijos de Esbozo');
+            ->assertSee('Aún no hay gastos fijos registrados');
     }
 
     public function test_ver_nomina_link_is_only_shown_to_admins_in_egresos_tab(): void

@@ -8,7 +8,6 @@ use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\OutOfPocketExpense;
-use App\Models\OverheadExpense;
 use App\Models\PayrollPayment;
 use App\Models\RecurringIncome;
 use App\Models\User;
@@ -1059,19 +1058,33 @@ class Index extends Component
     }
 
     /**
-     * Mismo registro de gastos fijos diarios (Internet/Luz/Oficina) que usa
-     * `App\Livewire\Calculadora\Index` y `App\Livewire\Facturas\CotizadorModal`
-     * para el costo por hora/día — se reutiliza aquí solo para mostrar su
-     * total mensual en la tarjeta de Egresos, nunca se edita desde este
-     * componente (eso sigue viviendo en la Calculadora).
+     * Egresos reales bajo la categoría "Gastos fijos" (ver
+     * `App\Models\Expense::categorias()`) del mes de referencia — brief:
+     * "los gastos fijos deben ser introducidos mediante un formulario al
+     * administrador, no mediante la calculadora de gastos fijos... los
+     * gastos fijos deben registrarse en una categoría de gastos fijos".
+     *
+     * A propósito NO usa `App\Models\OverheadExpense` (el dato de la
+     * Calculadora): ese es el costo por hora/día de un empleado para
+     * calcular ganancia/pérdida de un proyecto al asignarlo, un concepto
+     * DISTINTO de un egreso real que la agencia paga — se registran/editan
+     * como cualquier otro `Expense` desde "+ Egreso", eligiendo la
+     * categoría "Gastos fijos".
+     *
+     * @param  array{0: Carbon, 1: Carbon}  $rangoMes
+     * @return array{items: Collection<int, Expense>, total: float}
      */
-    private function gastosFijosActuales(): OverheadExpense
+    private function gastosFijosDelMes(array $rangoMes): array
     {
-        return OverheadExpense::latestSetting() ?? new OverheadExpense([
-            'internet' => 0,
-            'luz' => 0,
-            'oficina' => 0,
-        ]);
+        $items = Expense::where('category', 'gastos_fijos')
+            ->whereBetween('date', $rangoMes)
+            ->orderByDesc('date')
+            ->get();
+
+        return [
+            'items' => $items,
+            'total' => round((float) $items->sum('amount'), 2),
+        ];
     }
 
     /**
@@ -1344,24 +1357,13 @@ class Index extends Component
                 : $egresosDelMes + $nominaPagadaEsteMes;
 
             // Sección "Gastos fijos de Esbozo" (brief: "crea una tarjeta de
-            // gastos fijos que paga Esbozo" / "crea sección de gastos
-            // fijos") — Internet/Luz/Oficina configurados en la Calculadora
-            // (App\Models\OverheadExpense), mismo dato que alimenta el costo
-            // por hora/día ahí y en el Cotizador, pero acá se muestra su
-            // desglose MENSUAL (día × 30) para que sea comparable con el
-            // resto de tarjetas de Egresos. Distinto de "Gastos operativos"
-            // (suma de Expense registrados a mano en esta misma pestaña):
-            // esto es el overhead fijo de operar, no un gasto puntual — no
-            // se edita desde aquí, sigue viviendo en la Calculadora (link
-            // "Editar" de la sección de abajo).
-            $overhead = $this->gastosFijosActuales();
-            $gastosFijosEsbozo = [
-                'internet' => round((float) $overhead->internet * 30, 2),
-                'luz' => round((float) $overhead->luz * 30, 2),
-                'oficina' => round((float) $overhead->oficina * 30, 2),
-                'total' => round($overhead->totalDiario() * 30, 2),
-            ];
-            $gastosFijosEsbozoMensual = $gastosFijosEsbozo['total'];
+            // gastos fijos que paga Esbozo" / "los gastos fijos deben
+            // registrarse en una categoría de gastos fijos", introducidos
+            // por formulario — no mediante la Calculadora, ver docblock de
+            // gastosFijosDelMes()).
+            $gastosFijos = $this->gastosFijosDelMes($rangoEgresosMes);
+            $gastosFijosEsbozo = $gastosFijos['items'];
+            $gastosFijosEsbozoMensual = $gastosFijos['total'];
         }
 
         return view('livewire.facturas.index', [
