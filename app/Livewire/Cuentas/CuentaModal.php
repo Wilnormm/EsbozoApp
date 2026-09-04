@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Cuentas;
 
+use App\Models\Card;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 
@@ -15,6 +17,14 @@ use Livewire\Component;
  * La contraseña NUNCA se prellena al editar (el hash no se puede revertir a
  * texto plano) — el campo queda vacío y solo se actualiza si el admin
  * escribe una nueva.
+ *
+ * "Tarjetas asignadas" (brief: "elimina el campo de responsables [de la
+ * tarjeta]... agrega esa opción al perfil del empleado/persona para no
+ * perder la funcionalidad") — reemplaza el checklist de responsables que
+ * antes vivía en `App\Livewire\Tablero\TarjetaModal`: ahora se asigna desde
+ * ACÁ, sobre el perfil de la persona, no sobre la tarjeta. Solo tiene
+ * sentido editando una cuenta ya existente (`$userId` no null) — un usuario
+ * recién creado, mismo criterio que `ClienteModal::ultimosProyectos()`.
  */
 class CuentaModal extends Component
 {
@@ -29,6 +39,9 @@ class CuentaModal extends Component
     public string $role = 'user';
 
     public string $estado = 'activo';
+
+    /** @var array<int, int> */
+    public array $selectedCardIds = [];
 
     public function mount(?int $userId = null): void
     {
@@ -45,6 +58,19 @@ class CuentaModal extends Component
         $this->role = $user->role;
         $this->estado = $user->status;
         // Password se deja vacío a propósito: nunca se prellena un hash.
+        $this->selectedCardIds = $user->assignedCards()->pluck('cards.id')->all();
+    }
+
+    /**
+     * Tarjetas activas (no archivadas) disponibles para asignar — con su
+     * columna, para que el checklist tenga contexto de en qué tablero vive
+     * cada una.
+     *
+     * @return Collection<int, Card>
+     */
+    public function tarjetasDisponibles(): Collection
+    {
+        return Card::whereNull('archived_at')->with('boardColumn')->orderBy('title')->get();
     }
 
     /**
@@ -137,6 +163,12 @@ class CuentaModal extends Component
         }
 
         $user->save();
+
+        // Solo editando (ver docblock de la clase) — un usuario recién
+        // creado no tiene tarjetas que reasignar todavía.
+        if (! $wasCreated) {
+            $user->assignedCards()->sync($this->selectedCardIds);
+        }
 
         $this->dispatch('cuenta-guardada', userId: $user->id, wasCreated: $wasCreated);
     }

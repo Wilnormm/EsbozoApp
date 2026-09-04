@@ -8,9 +8,13 @@
     resources/js/app.js) inicializado con x-init por cada columna — todas
     comparten el mismo `group` (el id del dueño del tablero) para que las
     tarjetas puedan moverse entre columnas. El `onEnd` llama a
-    `$wire.moverTarjeta(...)`, única fuente de verdad de en qué columna
-    quedó la tarjeta (si Livewire rechaza el movimiento, el próximo render
-    revierte el DOM a la posición real).
+    `$wire.moverTarjeta(...)`, única fuente de verdad de en qué columna Y en
+    qué posición quedó la tarjeta (si Livewire rechaza el movimiento, el
+    próximo render revierte el DOM a la posición real) — `evt.newIndex` es
+    el índice exacto donde SortableJS soltó la tarjeta dentro de la lista
+    destino, así el usuario tiene libertad total de orden (brief: "si el
+    usuario desea ponerlas arriba o abajo de otras, debe tener total
+    libertad"), no solo la columna.
 
     Proyecto y Tarjeta están separados (ver docblock de
     App\Livewire\Tablero\Index): esta vista SOLO muestra tarjetas
@@ -21,6 +25,24 @@
 @endphp
 
 <div class="space-y-6">
+    @if ($usuarios)
+        {{-- Brief: "debe haber un botón de regreso a los perfiles de
+             tableros de los usuarios... debe estar del lado izquierdo de esa
+             pantalla" — el admin entra a un tablero individual desde la
+             galería (App\Livewire\Tablero\Galeria) y antes no tenía forma de
+             volver ahí salvo por el sidebar de nuevo. Fuera de
+             <x-page-header> (cuyo slot "actions" siempre queda a la derecha,
+             junto al selector "Viendo el tablero de") para que quede
+             alineado a la izquierda, sobre el título. Solo para admin
+             (`$usuarios` solo llega poblado para ese rol, ver
+             Index::render()) — un empleado nunca ve la galería, su
+             "Tableros" del sidebar entra directo a este mismo componente. --}}
+        <a href="{{ route('tablero.galeria') }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-primary-500 dark:text-gray-400 dark:hover:text-primary-400 transition">
+            <x-icon name="chevron-right" class="h-4 w-4 rotate-180" />
+            Volver a tableros
+        </a>
+    @endif
+
     <x-page-header title="Tablero" subtitle="Arrastra las tarjetas para actualizar el estado de tus tareas" :mostrar-archivo="true">
         <x-slot name="search">
             <div class="relative">
@@ -111,7 +133,7 @@
                                 onEnd: (evt) => {
                                     const cardId = evt.item.dataset.cardId;
                                     const destino = evt.to.dataset.boardColumnId;
-                                    $wire.moverTarjeta(parseInt(cardId), parseInt(destino));
+                                    $wire.moverTarjeta(parseInt(cardId), parseInt(destino), evt.newIndex);
                                 },
                             })
                         "
@@ -122,7 +144,7 @@
                         @forelse ($boardColumna->cards as $card)
                             <div
                                 wire:key="tablero-card-{{ $card->id }}"
-                                @if ($esAdmin) wire:click="editarTarjeta({{ $card->id }})" @endif
+                                wire:click="editarTarjeta({{ $card->id }})"
                                 data-card-id="{{ $card->id }}"
                                 class="group cursor-grab active:cursor-grabbing rounded-xl bg-white dark:bg-gray-800 dark:ring-1 dark:ring-white/10 p-4 shadow-sm hover:shadow-md transition-shadow"
                             >

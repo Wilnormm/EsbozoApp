@@ -33,6 +33,18 @@ class SidebarTest extends TestCase
             ->assertSee('Escritorio');
     }
 
+    public function test_only_admin_sees_the_clientes_link(): void
+    {
+        // Brief: "los empleados con rol de usuario no deben tener acceso a
+        // la pantalla de clientes de ninguna manera. Solo debe ser visible
+        // para el administrador" — mismo criterio que /contratos.
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+
+        Livewire::actingAs($admin)->test(Sidebar::class)->assertSee('Clientes');
+        Livewire::actingAs($user)->test(Sidebar::class)->assertDontSee('Clientes');
+    }
+
     public function test_only_admin_sees_the_finanzas_link(): void
     {
         // Brief: "los usuarios no deben tener acceso a finanzas" — el link

@@ -17,6 +17,7 @@ use App\Livewire\Calculadora\Index as CalculadoraIndex;
 use App\Livewire\Clientes\Index as ClientesIndex;
 use App\Livewire\Configuracion\Index as ConfiguracionIndex;
 use App\Livewire\Contratos\Index as ContratosIndex;
+use App\Livewire\Creditos\Index as CreditosIndex;
 use App\Livewire\Cuentas\Index as CuentasIndex;
 use App\Livewire\Dashboard;
 use App\Livewire\Facturas\Index as FacturasIndex;
@@ -44,7 +45,10 @@ Route::middleware('auth')->group(function () {
     // uno llega en fases posteriores (Fase 4: Clientes/Proyectos, Fase 5:
     // Facturas, Fase 6: Reportes/Usuarios). Existen desde ya para que el
     // sidebar compartido pueda generar sus enlaces sin romper.
-    Route::get('/clientes', ClientesIndex::class)->name('clientes.index');
+    // Admin-only (brief: "los empleados con rol de usuario no deben tener
+    // acceso a la pantalla de clientes de ninguna manera"), mismo criterio
+    // que /contratos.
+    Route::get('/clientes', ClientesIndex::class)->middleware('admin')->name('clientes.index');
 
     Route::get('/proyectos', ProyectosIndex::class)->name('proyectos.index');
     // Rutas estáticas ANTES de la wildcard {project} (mismo footgun de orden
@@ -132,6 +136,11 @@ Route::middleware('auth')->group(function () {
     // por su cuenta (mismo criterio defensivo que ProjectAttachmentDownloadController).
     Route::get('/contratos', ContratosIndex::class)->middleware('admin')->name('contratos.index');
     Route::get('/contratos/{contract}', ClientContractDownloadController::class)->middleware('admin')->name('contratos.descargar');
+
+    // Créditos/Deudas (brief: "registrar deudas y créditos pendientes...
+    // Visualizar solo para administradores") — mismo criterio admin-only que
+    // /contratos y /usuarios.
+    Route::get('/creditos', CreditosIndex::class)->middleware('admin')->name('creditos.index');
 
     // Adjuntos de la burbuja de chat (App\Livewire\Chat\Widget) — solo el
     // emisor o el destinatario del mensaje pueden acceder, ver

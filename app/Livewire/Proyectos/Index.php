@@ -2,9 +2,12 @@
 
 namespace App\Livewire\Proyectos;
 
+use App\Models\Card;
 use App\Models\Client;
 use App\Models\Project;
+use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -19,6 +22,15 @@ use Livewire\WithPagination;
  * extenso sobre el footgun de Livewire full-page (slots reactivos / modales
  * anidados fuera del `wire:id`), que aquí tiene MÁS riesgo porque el modal de
  * Proyecto anida a su vez el modal de Cliente (3 niveles de componentes).
+ *
+ * La tabla combina DOS fuentes (brief: "los proyectos no son lo mismo que la
+ * tarjeta, pero al crear una tarjeta esto es lo que debe visualizarse en la
+ * sección de proyectos") — `App\Models\Project` (gestión formal) y
+ * `App\Models\Card` (tarjetas creadas desde "Mi tablero"), sin duplicar
+ * ningún modelo. Antes vivían en dos pestañas separadas y solo la de
+ * Proyectos tenía filtros; ahora los mismos filtros del header aplican a
+ * ambas fuentes y se muestran juntas, ordenadas por fecha de entrega — ver
+ * `proyectosNormalizados()`/`tarjetasNormalizadas()`.
  */
 #[Layout('layouts.app')]
 class Index extends Component
@@ -192,32 +204,6 @@ class Index extends Component
     }
 
     /**
-     * Proyectos agrupados por estado (admin-only, brief: "reemplaza la
-     * gráfica por 5 columnas o 5 tarjetas que muestren los proyectos
-     * listados... en el ancho completo de la sección reemplazando proyectos
-     * por estado"). A diferencia de `Project::estadisticasPorEstado()`
-     * (solo conteos, para la dona de Chart.js que sigue usando
-     * `Proyectos\TableroAdmin`), aquí se necesita el listado real de
-     * proyectos por columna — independiente de los filtros de la tabla de
-     * abajo, mismo criterio que ya tenía la gráfica que reemplaza.
-     *
-     * @return array<string, \Illuminate\Support\Collection<int, Project>>
-     */
-    private function proyectosAgrupadosPorEstado(): array
-    {
-        $estados = ['Atrasado', 'Revisión', 'Pendiente', 'En progreso', 'Completado'];
-
-        $agrupados = Project::with('client')
-            ->orderBy('due_date')
-            ->get()
-            ->groupBy(fn (Project $project): string => $project->status);
-
-        return collect($estados)
-            ->mapWithKeys(fn (string $estado) => [$estado => $agrupados->get($estado, collect())->values()])
-            ->all();
-    }
-
-    /**
      * @return \Illuminate\Database\Eloquent\Builder<Project>
      */
     private function baseQuery()
@@ -256,7 +242,108 @@ class Index extends Component
         return $query;
     }
 
-    public function render()
+    /**
+     * Tarjetas del tablero Trello (`App\Models\Card`) filtradas con los
+     * MISMOS filtros del header (brief: "las tareas que se agregan desde
+     * Mi tablero deben aparecer también en la sección de Proyectos... al
+     * crear una tarjeta esto es lo que debe visualizarse en la sección de
+     * proyectos") — mismo criterio de visibilidad que `baseQuery()` (admin
+     * ve todas, un empleado solo las suyas), no archivadas (mismo filtro
+     * que `App\Livewire\Tablero\Index::boardColumnas()`). Devuelve items ya
+     * normalizados a la misma forma que `proyectosNormalizados()` para que
+     * `render()` pueda combinar ambas fuentes en una sola tabla/paginación.
+     *
+     * @return Collection<int, object>
+     */
+    private function tarjetasNormalizadas(): Collection
+    {
+        $query = Card::query()->whereNull('archived_at')->with(['client', 'boardColumn', 'assignedUsers', 'tasks']);
+
+        if (auth()->user()->role !== 'admin') {
+            $query->whereHas('assignedUsers', function ($q) {
+                $q->where('users.id', auth()->id());
+            });
+        }
+
+        // Mismos filtros de servicio/cliente/rango de fecha que
+        // `baseQuery()`, mapeados a las columnas equivalentes de `Card`
+        // (`delivery_date` en vez de `due_date`) — mismo catálogo de
+        // servicios (`App\Models\Service`) para ambos modelos, así que el
+        // valor del dropdown "Tipo de servicio" sirve tal cual.
+        if ($this->servicio !== '') {
+            $query->where('service', $this->servicio);
+        }
+
+        if ($this->clienteId !== '') {
+            $query->where('client_id', $this->clienteId);
+        }
+
+        if ($this->fechaDesde !== '') {
+            $query->whereDate('delivery_date', '>=', $this->fechaDesde);
+        }
+
+        if ($this->fechaHasta !== '') {
+            $query->whereDate('delivery_date', '<=', $this->fechaHasta);
+        }
+
+        if ($this->search !== '') {
+            $query->where('title', 'like', '%'.$this->search.'%');
+        }
+
+        $items = $query->get()->map(fn (Card $card) => (object) [
+            'tipo' => 'card',
+            'id' => $card->id,
+            'titulo' => $card->title,
+            'cliente' => $card->client,
+            'responsables' => $card->assignedUsers,
+            'progreso' => $card->progresoTareas(),
+            'estado' => $this->estadoDeTarjeta($card),
+            'fecha' => $card->delivery_date,
+            'modelo' => $card,
+        ]);
+
+        if ($this->estado !== '') {
+            $items = $items->filter(fn ($item) => $item->estado === $this->estado)->values();
+        }
+
+        return $items;
+    }
+
+    /**
+     * Estado de una tarjeta para la columna "Estado" y el filtro — mismo
+     * criterio de precedencia que `Project::status` (atrasado gana sobre
+     * cualquier otra cosa), pero sin hitos/porcentaje: una tarjeta completada
+     * es la que ya tiene `completed_at` (se marca sola al moverla a una
+     * columna de cierre, ver `App\Livewire\Tablero\Index::moverTarjeta()`);
+     * si no está atrasada ni completada, su "estado" es el nombre real de la
+     * columna en la que vive — las 4 columnas por defecto (Pendiente/En
+     * progreso/Revisión/Completado) ya coinciden con los valores del
+     * dropdown de "Estado", así que el filtro funciona sin mapeo extra en el
+     * caso común; una columna con nombre personalizado simplemente no
+     * coincide con ningún filtro de estado fijo (mismo límite que tiene
+     * cualquier columna personalizada frente a un enum cerrado).
+     */
+    private function estadoDeTarjeta(Card $card): string
+    {
+        $atrasada = $card->delivery_date !== null
+            && $card->delivery_date->lt(Carbon::today())
+            && $card->completed_at === null;
+
+        return match (true) {
+            $atrasada => 'Atrasado',
+            $card->completed_at !== null => 'Completado',
+            default => $card->boardColumn?->name ?? 'Pendiente',
+        };
+    }
+
+    /**
+     * Proyectos (`App\Models\Project`) normalizados a la misma forma que
+     * `tarjetasNormalizadas()` — ver ese método para el porqué de la forma
+     * común.
+     *
+     * @return Collection<int, object>
+     */
+    private function proyectosNormalizados(): Collection
     {
         // El filtro de estado se aplica en PHP sobre `Project::status`
         // (accessor con precedencia de 5 niveles, Fase 1) en vez de
@@ -264,18 +351,45 @@ class Index extends Component
         // divergir del badge/estado que se muestra en la tabla. El resto de
         // los filtros (servicio, cliente, rango de fecha, buscador) sí van a
         // nivel de query porque mapean 1:1 a columnas reales.
-        $projects = $this->baseQuery()->orderBy('due_date')->get();
+        $projects = $this->baseQuery()->get();
 
         if ($this->estado !== '') {
             $projects = $projects->filter(fn (Project $project) => $project->status === $this->estado)->values();
         }
 
+        return $projects->map(fn (Project $project) => (object) [
+            'tipo' => 'project',
+            'id' => $project->id,
+            'titulo' => $project->name,
+            'cliente' => $project->client,
+            'responsables' => $project->assignedUsers,
+            'progreso' => $project->progress,
+            'estado' => $project->status,
+            'fecha' => $project->due_date,
+            'modelo' => $project,
+        ]);
+    }
+
+    public function render()
+    {
+        // Una sola tabla con las dos fuentes combinadas (brief: "al crear
+        // una tarjeta esto es lo que debe visualizarse en la sección de
+        // proyectos") — no hay forma limpia de unir dos modelos Eloquent
+        // distintos en una sola query SQL, así que cada fuente ya filtrada
+        // se normaliza a la misma forma (`tipo`/`id`/`titulo`/...) y se
+        // combina/pagina en PHP, mismo patrón que ya usaba el filtro de
+        // "Estado" de Proyectos.
+        $items = $this->proyectosNormalizados()
+            ->concat($this->tarjetasNormalizadas())
+            ->sortBy(fn ($item) => $item->fecha ?? Carbon::create(9999, 12, 31))
+            ->values();
+
         $perPage = 10;
         $page = $this->getPage();
 
         $paginated = new LengthAwarePaginator(
-            $projects->forPage($page, $perPage)->values(),
-            $projects->count(),
+            $items->forPage($page, $perPage)->values(),
+            $items->count(),
             $perPage,
             $page,
             ['path' => request()->url(), 'pageName' => 'page'],
@@ -283,7 +397,6 @@ class Index extends Component
 
         return view('livewire.proyectos.index', [
             'projects' => $paginated,
-            'proyectosAgrupadosPorEstado' => $this->proyectosAgrupadosPorEstado(),
         ]);
     }
 }

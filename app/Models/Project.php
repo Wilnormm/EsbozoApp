@@ -202,29 +202,6 @@ class Project extends Model
     }
 
     /**
-     * Color de acento Tailwind por `Project::status` — usado por las 5
-     * tarjetas de "Proyectos por estado" en `Proyectos\Index` (antes vivía
-     * en `Tablero\Index::columnaMeta()`, reutilizado ahí solo porque el
-     * tablero Trello mostraba proyectos; ya no es el caso desde que se
-     * separó Proyecto de Tarjeta, así que el dueño natural de esta paleta es
-     * el propio `Project`). Revisión tiene violeta propio (no ámbar, como en
-     * `Badge::MAP`) porque aquí aparece ADYACENTE a Pendiente — mismo
-     * criterio que el tablero ya aplicaba.
-     *
-     * @return array<string, array{dot: string, header: string, border: string}>
-     */
-    public static function statusMeta(): array
-    {
-        return [
-            'Pendiente' => ['dot' => 'bg-amber-400', 'header' => 'text-amber-600 dark:text-amber-400', 'border' => 'border-t-amber-400'],
-            'En progreso' => ['dot' => 'bg-blue-500', 'header' => 'text-blue-600 dark:text-blue-400', 'border' => 'border-t-blue-500'],
-            'Revisión' => ['dot' => 'bg-violet-500', 'header' => 'text-violet-600 dark:text-violet-400', 'border' => 'border-t-violet-500'],
-            'Completado' => ['dot' => 'bg-emerald-500', 'header' => 'text-emerald-600 dark:text-emerald-400', 'border' => 'border-t-emerald-500'],
-            'Atrasado' => ['dot' => 'bg-red-500', 'header' => 'text-red-600 dark:text-red-400', 'border' => 'border-t-red-500'],
-        ];
-    }
-
-    /**
      * Recalcula `progress` a partir de los hitos actuales del proyecto:
      * hitos completados / total hitos * 100 (0 hitos => 0%).
      */

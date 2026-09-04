@@ -3,6 +3,8 @@
 namespace Tests\Feature\Livewire;
 
 use App\Livewire\Proyectos\Index;
+use App\Models\BoardColumn;
+use App\Models\Card;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\User;
@@ -183,54 +185,163 @@ class ProyectosIndexTest extends TestCase
             ->assertViewHas('projects', fn ($projects) => $projects->total() === 3);
     }
 
-    public function test_proyectos_por_estado_cards_are_only_visible_to_admins(): void
+    /**
+     * Brief: "los proyectos no son lo mismo que la tarjeta, pero al crear
+     * una tarjeta esto es lo que debe visualizarse en la sección de
+     * proyectos" — las tarjetas de `App\Models\Card` (creadas desde "Mi
+     * tablero") aparecen en la MISMA tabla/paginación que los proyectos
+     * (sin duplicar el modelo), con el mismo criterio de visibilidad (admin
+     * ve todas, un empleado solo las suyas).
+     */
+    public function test_cards_from_mi_tablero_appear_in_the_unified_listing_scoped_by_assignment(): void
     {
         $admin = User::factory()->admin()->create();
-        $user = User::factory()->create();
+        $empleado = User::factory()->create();
+        $columna = BoardColumn::factory()->create();
 
-        $this->actingAs($admin)->get(route('proyectos.index'))->assertSeeText('Proyectos por estado');
-        $this->actingAs($user)->get(route('proyectos.index'))->assertDontSeeText('Proyectos por estado');
+        $miTarjeta = Card::factory()->create(['board_column_id' => $columna->id, 'title' => 'Tarjeta del empleado']);
+        $miTarjeta->assignedUsers()->attach($empleado->id);
+
+        $otraTarjeta = Card::factory()->create(['board_column_id' => $columna->id, 'title' => 'Tarjeta de otra persona']);
+        $otraTarjeta->assignedUsers()->attach($admin->id);
+
+        // Admin ve ambas.
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->assertViewHas('projects', fn ($items) => $items->total() === 2);
+
+        // El empleado solo ve la suya.
+        Livewire::actingAs($empleado)
+            ->test(Index::class)
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$miTarjeta->id]);
     }
 
-    /**
-     * Brief: la gráfica de "Proyectos por estado" se reemplazó por 5
-     * tarjetas que listan los proyectos reales de cada estado (no solo un
-     * conteo) — ver App\Livewire\Proyectos\Index::proyectosAgrupadosPorEstado().
-     */
-    public function test_proyectos_por_estado_agrupa_los_proyectos_reales_segun_el_accessor_status(): void
+    public function test_archived_cards_are_excluded_from_the_unified_listing(): void
     {
         $admin = User::factory()->admin()->create();
-
-        // Completado: progreso 100, sin due_date en el pasado.
-        $completado = Project::factory()->create(['progress' => 100, 'due_date' => now()->addMonth(), 'in_review' => false]);
-        // En progreso: progreso 50.
-        $enProgreso = Project::factory()->create(['progress' => 50, 'due_date' => now()->addMonth(), 'in_review' => false]);
-        // Pendiente: progreso 0.
-        $pendiente = Project::factory()->create(['progress' => 0, 'due_date' => now()->addMonth(), 'in_review' => false]);
-        // Revisión: in_review true, due_date futura.
-        $revision = Project::factory()->create(['progress' => 40, 'due_date' => now()->addMonth(), 'in_review' => true]);
-        // Atrasado: due_date pasada, progreso incompleto.
-        $atrasado = Project::factory()->create(['progress' => 30, 'due_date' => now()->subWeek(), 'in_review' => false]);
+        $columna = BoardColumn::factory()->create();
+        Card::factory()->create(['board_column_id' => $columna->id, 'archived_at' => now()]);
 
         Livewire::actingAs($admin)
             ->test(Index::class)
-            ->assertViewHas('proyectosAgrupadosPorEstado', function (array $agrupados) use ($completado, $enProgreso, $pendiente, $revision, $atrasado) {
-                return array_keys($agrupados) === ['Atrasado', 'Revisión', 'Pendiente', 'En progreso', 'Completado']
-                    && $agrupados['Completado']->pluck('id')->all() === [$completado->id]
-                    && $agrupados['En progreso']->pluck('id')->all() === [$enProgreso->id]
-                    && $agrupados['Pendiente']->pluck('id')->all() === [$pendiente->id]
-                    && $agrupados['Revisión']->pluck('id')->all() === [$revision->id]
-                    && $agrupados['Atrasado']->pluck('id')->all() === [$atrasado->id];
-            });
+            ->assertViewHas('projects', fn ($items) => $items->total() === 0);
     }
 
-    public function test_proyectos_por_estado_shows_an_empty_state_for_a_status_with_no_projects(): void
+    public function test_filtro_servicio_also_matches_cards(): void
     {
         $admin = User::factory()->admin()->create();
-        Project::factory()->create(['progress' => 100, 'due_date' => now()->addMonth(), 'in_review' => false]);
+        $columna = BoardColumn::factory()->create();
+        $web = Card::factory()->create(['board_column_id' => $columna->id, 'service' => 'web']);
+        Card::factory()->create(['board_column_id' => $columna->id, 'service' => 'branding']);
 
-        $this->actingAs($admin)
-            ->get(route('proyectos.index'))
-            ->assertSeeText('Sin proyectos aquí.');
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('servicio', 'web')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$web->id]);
+    }
+
+    public function test_filtro_cliente_also_matches_cards(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $client = Client::factory()->create();
+        $delCliente = Card::factory()->create(['board_column_id' => $columna->id, 'client_id' => $client->id]);
+        Card::factory()->create(['board_column_id' => $columna->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('clienteId', (string) $client->id)
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$delCliente->id]);
+    }
+
+    public function test_filtro_rango_fecha_entrega_also_matches_cards(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $enRango = Card::factory()->create(['board_column_id' => $columna->id, 'delivery_date' => '2026-08-15']);
+        Card::factory()->create(['board_column_id' => $columna->id, 'delivery_date' => '2026-01-01']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('fechaDesde', '2026-08-01')
+            ->set('fechaHasta', '2026-08-31')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$enRango->id]);
+    }
+
+    public function test_buscador_also_matches_cards_by_title(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $match = Card::factory()->create(['board_column_id' => $columna->id, 'title' => 'Social Ads Pack']);
+        Card::factory()->create(['board_column_id' => $columna->id, 'title' => 'Logo Refresh']);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('search', 'social ads')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$match->id]);
+    }
+
+    /**
+     * Brief: sin hitos ni "progress" para tarjetas — el estado se deriva de
+     * `delivery_date`/`completed_at`/nombre de columna, ver
+     * `App\Livewire\Proyectos\Index::estadoDeTarjeta()`. Misma precedencia
+     * que `Project::status`: atrasada gana sobre cualquier otra cosa.
+     */
+    public function test_filtro_estado_atrasado_also_matches_an_overdue_card(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $atrasada = Card::factory()->create(['board_column_id' => $columna->id, 'delivery_date' => now()->subWeek()]);
+        Card::factory()->create(['board_column_id' => $columna->id, 'delivery_date' => now()->addWeek()]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('estado', 'Atrasado')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$atrasada->id]);
+    }
+
+    public function test_filtro_estado_completado_matches_a_card_marked_completed_even_if_overdue_date_passed(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $columna = BoardColumn::factory()->create();
+        $completada = Card::factory()->create([
+            'board_column_id' => $columna->id,
+            'delivery_date' => now()->subWeek(),
+            'completed_at' => now(),
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('estado', 'Completado')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$completada->id]);
+    }
+
+    public function test_filtro_estado_matches_a_card_by_its_board_column_name(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $enProgreso = BoardColumn::factory()->create(['name' => 'En progreso']);
+        $pendiente = BoardColumn::factory()->create(['name' => 'Pendiente']);
+        $tarjeta = Card::factory()->create(['board_column_id' => $enProgreso->id]);
+        Card::factory()->create(['board_column_id' => $pendiente->id]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('estado', 'En progreso')
+            ->assertViewHas('projects', fn ($items) => $items->pluck('id')->all() === [$tarjeta->id]);
+    }
+
+    /**
+     * Brief: "oculta el bloque/vista 'Proyectos por estado'" — el bloque de
+     * 5 tarjetas (Atrasado/Revisión/Pendiente/En progreso/Completado) ya no
+     * se muestra en esta página para nadie, admin incluido. La dona de
+     * conteos con el mismo nombre en `Proyectos\TableroAdmin`
+     * (`/proyectos/tablero`) es una vista DISTINTA que no cambió — ver
+     * `TableroAdminTest::test_proyectos_por_estado_chart_is_shown_here_too`.
+     */
+    public function test_proyectos_por_estado_ya_no_se_muestra(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->get(route('proyectos.index'))->assertDontSeeText('Proyectos por estado');
     }
 }

@@ -93,6 +93,26 @@
                 </div>
             </div>
 
+            @if ($userId)
+                <div wire:key="tarjetas-asignadas-section">
+                    <label class="block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Tarjetas asignadas</label>
+                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Asigna a esta persona las tarjetas del tablero de las que es responsable.</p>
+                    <div class="mt-2 max-h-48 overflow-y-auto space-y-1.5 rounded-xl border border-gray-100 dark:border-gray-700 p-3">
+                        @forelse ($this->tarjetasDisponibles() as $tarjeta)
+                            <label wire:key="cuenta-tarjeta-{{ $tarjeta->id }}" class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                                <input type="checkbox" wire:model="selectedCardIds" value="{{ $tarjeta->id }}" class="rounded border-gray-300 text-primary-500 focus:ring-primary-400">
+                                <span class="min-w-0 truncate">{{ $tarjeta->title }}</span>
+                                @if ($tarjeta->boardColumn)
+                                    <span class="shrink-0 text-xs text-gray-400 dark:text-gray-500">· {{ $tarjeta->boardColumn->name }}</span>
+                                @endif
+                            </label>
+                        @empty
+                            <p class="text-xs text-gray-400">No hay tarjetas creadas todavía.</p>
+                        @endforelse
+                    </div>
+                </div>
+            @endif
+
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" wire:click="cerrar" class="rounded-full px-5 py-3 text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700">
                     Cancelar

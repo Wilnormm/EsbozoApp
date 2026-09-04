@@ -3,6 +3,7 @@
 namespace Tests\Feature\Livewire;
 
 use App\Livewire\Cuentas\CuentaModal;
+use App\Models\Card;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -130,5 +131,50 @@ class CuentaModalTest extends TestCase
             ->test(CuentaModal::class)
             ->call('cerrar')
             ->assertDispatched('cerrar-modal-cuenta');
+    }
+
+    /**
+     * Brief: "elimina el campo de responsables [de la tarjeta]... agrega
+     * esa opción al perfil del empleado/persona para no perder la
+     * funcionalidad" — reemplaza el checklist que antes vivía en
+     * `App\Livewire\Tablero\TarjetaModal`.
+     */
+    public function test_mount_preselects_the_cards_already_assigned_to_this_user(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $empleado = User::factory()->create();
+        $card = Card::factory()->create();
+        $card->assignedUsers()->attach($empleado->id);
+
+        Livewire::actingAs($admin)
+            ->test(CuentaModal::class, ['userId' => $empleado->id])
+            ->assertSet('selectedCardIds', [$card->id]);
+    }
+
+    public function test_guardar_syncs_the_selected_cards(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $empleado = User::factory()->create();
+        $cardAsignada = Card::factory()->create();
+        $cardYaAsignada = Card::factory()->create();
+        $cardYaAsignada->assignedUsers()->attach($empleado->id);
+
+        Livewire::actingAs($admin)
+            ->test(CuentaModal::class, ['userId' => $empleado->id])
+            ->set('selectedCardIds', [$cardAsignada->id])
+            ->call('guardar');
+
+        $asignadas = $empleado->fresh()->assignedCards->pluck('id');
+        $this->assertTrue($asignadas->contains($cardAsignada->id));
+        $this->assertFalse($asignadas->contains($cardYaAsignada->id));
+    }
+
+    public function test_selected_card_ids_is_empty_when_creating_a_new_user(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        Livewire::actingAs($admin)
+            ->test(CuentaModal::class)
+            ->assertSet('selectedCardIds', []);
     }
 }

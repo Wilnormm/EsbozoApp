@@ -10,7 +10,6 @@ use App\Models\CardTask;
 use App\Models\Client;
 use App\Models\Label;
 use App\Models\Service;
-use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -21,16 +20,45 @@ use Livewire\WithFileUploads;
 /**
  * Crear/editar una tarjeta del tablero (brief: "las tarjetas son tareas
  * asignadas que se deben crear desde mi tablero como administrador") —
- * admin-only, `App\Livewire\Tablero\Index` ya gatea `crearTarjeta()`/
- * `editarTarjeta()`, pero se re-valida aquí también (una llamada directa a
- * este componente sin pasar por esos métodos no debe colarse).
+ * crear es admin-only, `App\Livewire\Tablero\Index` ya gatea
+ * `crearTarjeta()`/`editarTarjeta()`, pero se re-valida aquí también (una
+ * llamada directa a este componente sin pasar por esos métodos no debe
+ * colarse). Ver/editar una tarjeta existente admite además al empleado
+ * asignado, en modo solo lectura (`$puedeEditar` = false) — brief: "el
+ * empleado no puede revisar el detalle de las tarjetas... es importante que
+ * lo pueda ver", sobre todo adjuntos.
+ *
+ * Formulario ÚNICO para crear y editar (brief: "unificar el formulario de
+ * crear tarjeta y editar tarjeta... las mismas opciones disponibles
+ * siempre: adjuntar documentos y agregar tareas") — antes ya era el mismo
+ * componente, pero Adjuntos/Tareas solo se mostraban editando, porque
+ * `CardAttachment`/`CardTask` necesitan un `card_id` real. Ahora `mount()`
+ * crea la tarjeta en la base de datos DE INMEDIATO cuando `$cardId` llega
+ * null (mismo patrón que Trello: la tarjeta existe desde el primer
+ * segundo), así que el resto del componente ya no distingue "modo crear"
+ * de "modo editar" — siempre hay un `$cardId` real. `$esNueva` (calculado
+ * una sola vez en `mount()`, ANTES de asignar el id recién creado) es la
+ * única señal que le queda a la vista para el título del modal y el menú
+ * "..." (Archivar/Eliminar no tienen sentido en una tarjeta que el usuario
+ * ni siquiera ha visto guardar todavía).
+ *
+ * Si el usuario cierra el modal sin haber escrito nunca un título (`title`
+ * es `required` en `guardar()`, así que un título vacío es prueba de que
+ * `guardar()` NUNCA corrió), `cerrar()` borra la tarjeta borrador entera
+ * (adjuntos, tareas, asignaciones) — igual que cancelar cualquier otro
+ * formulario de esta app, no debe quedar rastro de algo que el usuario
+ * nunca confirmó.
  *
  * Tiene adjuntos, historial de actividad y checklist de "Tareas" (mismo
  * patrón que `App\Livewire\Proyectos\Ficha` para proyectos, ver
- * `App\Models\CardAttachment`/`CardActivityLog`/`CardTask`) — solo visibles
- * al editar una tarjeta ya existente (`$cardId` no null), porque todos
- * dependen de que la tarjeta ya tenga un id real. Sin hitos: eso sigue
- * siendo exclusivo de la gestión formal de proyectos.
+ * `App\Models\CardAttachment`/`CardActivityLog`/`CardTask`). Sin hitos: eso
+ * sigue siendo exclusivo de la gestión formal de proyectos.
+ *
+ * Sin campo de "Responsables" (brief: "elimina el campo de responsables...
+ * es redundante, se puede asignar desde el perfil de la persona") — al
+ * crear desde el tablero de alguien, esa persona queda asignada
+ * automáticamente (ver `mount()`); para asignar a alguien más ahora se hace
+ * desde `App\Livewire\Cuentas\CuentaModal` ("Tarjetas asignadas").
  *
  * `service` es un string suelto (slug del catálogo `App\Models\Service`, sin
  * foreign key) — mismo criterio que `App\Livewire\Proyectos\ProyectoModal`
@@ -43,6 +71,35 @@ class TarjetaModal extends Component
     use WithFileUploads;
 
     public ?int $cardId = null;
+
+    /**
+     * true solo durante el request que abrió el modal en modo "crear" (antes
+     * de que `mount()` cree la tarjeta borrador y le asigne un `$cardId`
+     * real) — ver docblock de la clase. Decide título del modal y si se
+     * muestra el menú "...".
+     */
+    public bool $esNueva = false;
+
+    /**
+     * true solo para admin — un empleado abre este mismo componente en modo
+     * solo lectura sobre sus propias tarjetas (brief: "el empleado no puede
+     * revisar el detalle de las tarjetas... es importante que lo pueda ver",
+     * sobre todo adjuntos). Decide qué controles muestra la vista; los
+     * métodos que mutan datos (`guardar()`, `subirArchivo()`,
+     * `agregarTarea()`, etc.) se siguen re-validando cada uno por su cuenta,
+     * esta propiedad es solo para la UI.
+     */
+    public bool $puedeEditar = false;
+
+    /**
+     * true para admin O el empleado asignado a la tarjeta — a diferencia de
+     * `$puedeEditar` (admin-only), marcar/desmarcar sus propias "Tareas" del
+     * checklist sí debe poder hacerlo el empleado asignado (brief: el
+     * progreso de la tarjeta depende de cuántas tareas haya completado esa
+     * persona). Solo gatea el checkbox de `toggleTarea()`; agregar/eliminar
+     * tareas del checklist sigue siendo admin-only (`$puedeEditar`).
+     */
+    public bool $puedeMarcarTareas = false;
 
     public ?int $boardColumnId = null;
 
@@ -66,9 +123,6 @@ class TarjetaModal extends Component
     public bool $mostrarFormNuevoServicio = false;
 
     public string $nuevoServicioNombre = '';
-
-    /** @var array<int, int> */
-    public array $selectedUserIds = [];
 
     /** @var array<int, int> */
     public array $selectedLabelIds = [];
@@ -100,33 +154,58 @@ class TarjetaModal extends Component
 
     public function mount(?int $cardId = null, ?int $boardColumnId = null, bool $abrirEtiquetas = false, ?int $boardOwnerId = null): void
     {
-        abort_if(auth()->user()->role !== 'admin', 403);
+        $esAdmin = auth()->user()->role === 'admin';
+        $this->puedeEditar = $esAdmin;
 
-        $this->cardId = $cardId;
-        $this->boardColumnId = $boardColumnId;
+        // Crear una tarjeta nueva sigue siendo admin-only (brief: "tareas
+        // asignadas que se deben crear desde mi tablero como
+        // administrador"). Abrir una tarjeta EXISTENTE es admin o el propio
+        // asignado, en modo solo lectura — ver docblock de `$puedeEditar`.
+        abort_if(! $esAdmin && $cardId === null, 403);
+
+        $this->esNueva = $cardId === null;
         $this->etiquetaColor = array_key_first(Label::colorOptions());
         $this->mostrarFormEtiqueta = $abrirEtiquetas;
 
         if ($cardId) {
-            $card = Card::with(['assignedUsers', 'labels'])->findOrFail($cardId);
-            $this->boardColumnId = $card->board_column_id;
-            $this->title = $card->title;
-            $this->description = (string) $card->description;
-            $this->orderDate = $card->order_date?->format('Y-m-d') ?? '';
-            $this->deliveryDate = $card->delivery_date?->format('Y-m-d') ?? '';
-            $this->clienteId = $card->client_id ? (string) $card->client_id : '';
-            $this->service = (string) $card->service;
-            $this->selectedUserIds = $card->assignedUsers->pluck('id')->all();
-            $this->selectedLabelIds = $card->labels->pluck('id')->all();
-        } elseif ($boardOwnerId) {
-            // Tarjeta nueva creada desde el tablero de un empleado (brief:
-            // "Añadir tarjeta" en el pie de columna) — el tablero solo
-            // muestra tarjetas asignadas al dueño del tablero
-            // (`Index::boardColumnas()` filtra por `assignedUsers`), así que
-            // sin esto la tarjeta se crea pero desaparece de la vista al
-            // guardar (no tiene a nadie asignado todavía).
-            $this->selectedUserIds = [$boardOwnerId];
+            $card = Card::with('labels')->findOrFail($cardId);
+
+            abort_if(! $esAdmin && ! $card->assignedUsers()->where('users.id', auth()->id())->exists(), 403);
+        } else {
+            // Tarjeta borrador creada YA (brief: "las mismas opciones
+            // disponibles siempre: adjuntar documentos y agregar tareas") —
+            // ver docblock de la clase. Asignada de inmediato al dueño del
+            // tablero desde el que se creó (brief: "Añadir tarjeta" en el
+            // pie de columna) — el tablero solo muestra tarjetas asignadas
+            // al dueño (`Index::boardColumnas()` filtra por
+            // `assignedUsers`), así que sin esto la tarjeta desaparecería
+            // de la vista apenas se guarda un título real.
+            $card = Card::create([
+                'board_column_id' => $boardColumnId,
+                'title' => '',
+                // Al final de la columna (brief sobre orden libre en
+                // App\Livewire\Tablero\Index::moverTarjeta() — arrastrar sí
+                // respeta el drop exacto, pero una tarjeta NUEVA sin
+                // arrastrar todavía cae al final, mismo criterio que Trello).
+                'position' => ((int) Card::where('board_column_id', $boardColumnId)->max('position')) + 1,
+            ]);
+
+            if ($boardOwnerId) {
+                $card->assignedUsers()->attach($boardOwnerId);
+            }
         }
+
+        $this->puedeMarcarTareas = $esAdmin || $card->assignedUsers()->where('users.id', auth()->id())->exists();
+
+        $this->cardId = $card->id;
+        $this->boardColumnId = $card->board_column_id;
+        $this->title = $card->title;
+        $this->description = (string) $card->description;
+        $this->orderDate = $card->order_date?->format('Y-m-d') ?? '';
+        $this->deliveryDate = $card->delivery_date?->format('Y-m-d') ?? '';
+        $this->clienteId = $card->client_id ? (string) $card->client_id : '';
+        $this->service = (string) $card->service;
+        $this->selectedLabelIds = $card->labels->pluck('id')->all();
 
         // Brief: mockup de detalle de tarjeta — "Descripción" se muestra en
         // modo lectura (con "Ver más"/botón "Editar") cuando ya tiene
@@ -160,14 +239,6 @@ class TarjetaModal extends Component
     }
 
     /**
-     * @return Collection<int, User>
-     */
-    public function usuariosDisponibles(): Collection
-    {
-        return User::where('is_bot', false)->orderBy('name')->get(['id', 'name']);
-    }
-
-    /**
      * @return Collection<int, Label>
      */
     public function etiquetasDisponibles(): Collection
@@ -180,9 +251,7 @@ class TarjetaModal extends Component
      */
     public function attachments(): Collection
     {
-        return $this->cardId
-            ? CardAttachment::where('card_id', $this->cardId)->latest()->get()
-            : collect();
+        return CardAttachment::where('card_id', $this->cardId)->latest()->get();
     }
 
     /**
@@ -190,9 +259,7 @@ class TarjetaModal extends Component
      */
     public function historial(): Collection
     {
-        return $this->cardId
-            ? CardActivityLog::where('card_id', $this->cardId)->with('user')->latest()->get()
-            : collect();
+        return CardActivityLog::where('card_id', $this->cardId)->with('user')->latest()->get();
     }
 
     /**
@@ -200,9 +267,7 @@ class TarjetaModal extends Component
      */
     public function tareas(): Collection
     {
-        return $this->cardId
-            ? CardTask::where('card_id', $this->cardId)->orderBy('position')->get()
-            : collect();
+        return CardTask::where('card_id', $this->cardId)->orderBy('position')->get();
     }
 
     /**
@@ -235,8 +300,6 @@ class TarjetaModal extends Component
             'deliveryDate' => ['nullable', 'date', 'after_or_equal:orderDate'],
             'clienteId' => ['nullable', 'exists:clients,id'],
             'service' => ['nullable', Rule::in(array_keys($this->serviciosDisponibles()))],
-            'selectedUserIds' => ['array'],
-            'selectedUserIds.*' => ['exists:users,id'],
             'selectedLabelIds' => ['array', 'max:3'],
             'selectedLabelIds.*' => ['exists:labels,id'],
         ];
@@ -435,7 +498,7 @@ class TarjetaModal extends Component
 
     public function toggleTarea(int $taskId): void
     {
-        abort_if(auth()->user()->role !== 'admin', 403);
+        abort_if(! $this->puedeMarcarTareas, 403);
 
         $tarea = CardTask::where('card_id', $this->cardId)->find($taskId);
 
@@ -503,33 +566,53 @@ class TarjetaModal extends Component
 
         $this->validate();
 
-        $wasCreated = $this->cardId === null;
+        // La tarjeta ya existe desde `mount()` (ver docblock de la clase) —
+        // un título todavía vacío es la señal de que este es el primer
+        // guardado real, no una edición posterior.
+        $card = Card::findOrFail($this->cardId);
+        $primerGuardado = $card->title === '';
 
-        $card = Card::updateOrCreate(
-            ['id' => $this->cardId],
-            [
-                'board_column_id' => $this->boardColumnId,
-                'client_id' => $this->clienteId !== '' ? $this->clienteId : null,
-                'service' => $this->service !== '' ? $this->service : null,
-                'title' => $this->title,
-                'description' => $this->description !== '' ? $this->description : null,
-                'order_date' => $this->orderDate !== '' ? $this->orderDate : null,
-                'delivery_date' => $this->deliveryDate !== '' ? $this->deliveryDate : null,
-            ]
-        );
+        $card->update([
+            'board_column_id' => $this->boardColumnId,
+            'client_id' => $this->clienteId !== '' ? $this->clienteId : null,
+            'service' => $this->service !== '' ? $this->service : null,
+            'title' => $this->title,
+            'description' => $this->description !== '' ? $this->description : null,
+            'order_date' => $this->orderDate !== '' ? $this->orderDate : null,
+            'delivery_date' => $this->deliveryDate !== '' ? $this->deliveryDate : null,
+        ]);
 
-        $card->assignedUsers()->sync($this->selectedUserIds);
         $card->labels()->sync($this->selectedLabelIds);
 
-        if (! $wasCreated) {
+        if (! $primerGuardado) {
             $card->registrarActividad('Actualizó la tarjeta.');
         }
 
         $this->dispatch('card-guardada');
     }
 
+    /**
+     * Si el usuario cierra sin haber guardado nunca un título real (ver
+     * docblock de la clase), la tarjeta borrador se descarta por completo
+     * — adjuntos (incluido el archivo en disco), tareas y asignaciones — en
+     * vez de quedar huérfana en la base de datos.
+     */
     public function cerrar(): void
     {
+        $card = Card::find($this->cardId);
+
+        if ($card && $card->title === '') {
+            foreach ($card->attachments as $adjunto) {
+                Storage::disk('local')->delete($adjunto->path);
+            }
+
+            $card->attachments()->delete();
+            $card->tasks()->delete();
+            $card->assignedUsers()->detach();
+            $card->labels()->detach();
+            $card->forceDelete();
+        }
+
         $this->dispatch('cerrar-modal-card-suelta');
     }
 

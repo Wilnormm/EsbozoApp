@@ -7,6 +7,7 @@ use App\Models\Card;
 use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -40,7 +41,10 @@ use Livewire\Component;
  * URL directa recibe un 403 real. Crear/editar/eliminar tarjetas y toda la
  * gestión de columnas es admin-only (brief: "tareas asignadas que se deben
  * crear... como administrador"); un empleado solo arrastra/archiva las
- * suyas.
+ * suyas. Sí puede ABRIR el detalle de sus propias tarjetas en modo solo
+ * lectura (brief: "el empleado no puede revisar el detalle de las
+ * tarjetas... es importante que lo pueda ver", sobre todo adjuntos) — ver
+ * `App\Livewire\Tablero\TarjetaModal::$puedeEditar`.
  */
 #[Layout('layouts.app')]
 class Index extends Component
@@ -294,10 +298,25 @@ class Index extends Component
     }
 
     /**
-     * Arrastrar una tarjeta entre columnas — cualquier usuario puede mover
-     * SUS propias tarjetas asignadas (no requiere ser admin).
+     * Arrastrar una tarjeta entre columnas (o reordenarla dentro de la
+     * misma) — cualquier usuario puede mover SUS propias tarjetas asignadas
+     * (no requiere ser admin).
+     *
+     * `$newIndex` es la posición visual exacta donde SortableJS soltó la
+     * tarjeta (`evt.newIndex`, ver x-init de la columna en el blade) — brief:
+     * "las tarjetas no deben seguir un orden [fijo]... si el usuario desea
+     * ponerlas arriba o abajo de otras, debe tener total libertad, siempre
+     * pone debajo la tarjeta". Antes este método solo actualizaba
+     * `board_column_id`, nunca `Card::position` (la columna real por la que
+     * ordena `BoardColumn::cards()`), así que cualquier drop terminaba
+     * cayendo donde fuera que la posición vieja (siempre 0 por defecto, ver
+     * `TarjetaModal::mount()`) empatara en el ORDER BY — de ahí que pareciera
+     * "siempre al fondo". Ahora se reindexan TODAS las tarjetas de la
+     * columna destino (0, 1, 2...) insertando esta tarjeta exactamente en
+     * `$newIndex`, dentro de una transacción para que la re-numeración
+     * completa sea atómica.
      */
-    public function moverTarjeta(int $cardId, int $boardColumnId): void
+    public function moverTarjeta(int $cardId, int $boardColumnId, int $newIndex = 0): void
     {
         $card = $this->boardOwner->assignedCards()->find($cardId);
         $boardColumn = BoardColumn::find($boardColumnId);
@@ -306,9 +325,29 @@ class Index extends Component
             return;
         }
 
-        $card->board_column_id = $boardColumn->id;
-        $card->completed_at = $boardColumn->is_closing_column ? now() : null;
-        $card->save();
+        DB::transaction(function () use ($card, $boardColumn, $newIndex) {
+            $hermanas = Card::where('board_column_id', $boardColumn->id)
+                ->where('id', '!=', $card->id)
+                ->orderBy('position')
+                ->pluck('id')
+                ->all();
+
+            $newIndex = max(0, min($newIndex, count($hermanas)));
+            array_splice($hermanas, $newIndex, 0, [$card->id]);
+
+            foreach ($hermanas as $position => $id) {
+                Card::whereKey($id)->update(['position' => $position]);
+            }
+
+            // refresh() ANTES de tocar los otros campos: recoge el
+            // `position` recién asignado en el loop de arriba (si se
+            // llamara después, pisaría en memoria los cambios de abajo con
+            // los valores viejos que trae la fila en la base de datos).
+            $card->refresh();
+            $card->board_column_id = $boardColumn->id;
+            $card->completed_at = $boardColumn->is_closing_column ? now() : null;
+            $card->save();
+        });
     }
 
     public function crearTarjeta(int $boardColumnId): void
@@ -321,9 +360,20 @@ class Index extends Component
         $this->showCardModal = true;
     }
 
+    /**
+     * Abre el modal de una tarjeta — admin en modo edición completa, un
+     * empleado en modo solo lectura (brief: "el empleado no puede revisar
+     * el detalle de las tarjetas... es importante que lo pueda ver", sobre
+     * todo para revisar adjuntos). `App\Livewire\Tablero\TarjetaModal`
+     * decide qué se puede tocar según `$puedeEditar`; aquí solo se valida
+     * que un no-admin únicamente abra tarjetas de SU propio tablero (mismo
+     * criterio que `moverTarjeta()`/`archivarTarjeta()`).
+     */
     public function editarTarjeta(int $cardId): void
     {
-        abort_if(auth()->user()->role !== 'admin', 403);
+        if (auth()->user()->role !== 'admin') {
+            abort_if(! $this->boardOwner->assignedCards()->whereKey($cardId)->exists(), 403);
+        }
 
         $this->editingCardId = $cardId;
         $this->preselectedBoardColumnId = null;

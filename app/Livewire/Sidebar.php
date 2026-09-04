@@ -18,7 +18,6 @@ class Sidebar extends Component
     {
         return [
             ['label' => 'Escritorio', 'route' => 'dashboard', 'icon' => 'grid'],
-            ['label' => 'Clientes', 'route' => 'clientes.index', 'icon' => 'users'],
             ['label' => 'Proyectos', 'route' => 'proyectos.index', 'icon' => 'folder'],
         ];
     }
@@ -45,6 +44,16 @@ class Sidebar extends Component
         ];
 
         if ($user?->role === 'admin') {
+            // Admin-only (brief: "los empleados con rol de usuario no deben
+            // tener acceso a la pantalla de clientes de ninguna manera").
+            // Insertado justo después de "Escritorio" (mismo lugar que
+            // ocupaba en baseItems()) para no reordenar el resto del menú.
+            array_splice($items, 1, 0, [[
+                'label' => 'Clientes',
+                'route' => 'clientes.index',
+                'icon' => 'users',
+            ]]);
+
             // "Finanzas" agrupa Ingresos/Egresos/Reportes/Nómina como
             // pestañas internas — admin-only (brief: "los usuarios no deben
             // tener acceso a finanzas"), así que se agrega aquí en vez de
@@ -56,6 +65,8 @@ class Sidebar extends Component
             $items[] = ['label' => 'Calculadora', 'route' => 'calculadora.index', 'icon' => 'calculator'];
             // Admin-only (brief: "solo visible para el administrador").
             $items[] = ['label' => 'Contratos', 'route' => 'contratos.index', 'icon' => 'folder'];
+            // Admin-only (brief: "Visualizar solo para administradores").
+            $items[] = ['label' => 'Créditos y Deudas', 'route' => 'creditos.index', 'icon' => 'credit-card'];
             $items[] = ['label' => 'Usuarios', 'route' => 'usuarios.index', 'icon' => 'user-group'];
         } else {
             // "Mis pagos" es la vista personal del empleado — el admin

@@ -35,23 +35,77 @@ class TarjetaModalTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_guardar_creates_a_new_card_with_assigned_users_and_labels(): void
+    /**
+     * Brief: "el empleado no puede revisar el detalle de las tarjetas...
+     * es importante que lo pueda ver" — un no-admin SÍ puede abrir una
+     * tarjeta ya existente que tiene asignada, pero en modo solo lectura.
+     */
+    public function test_mount_allows_a_non_admin_to_view_their_own_card_read_only(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id, 'title' => 'Mi tarjeta']);
+        $card->assignedUsers()->attach($user->id);
+
+        Livewire::actingAs($user)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertOk()
+            ->assertSet('puedeEditar', false)
+            ->assertSet('title', 'Mi tarjeta');
+    }
+
+    /**
+     * Un no-admin no puede abrir el detalle de una tarjeta que NO tiene
+     * asignada (ni siquiera en modo lectura) — mismo criterio que el resto
+     * de acciones del tablero (moverTarjeta/archivarTarjeta), que también
+     * filtran por `assignedCards()`.
+     */
+    public function test_mount_forbids_a_non_admin_from_viewing_a_card_not_assigned_to_them(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $otro = User::factory()->create(['role' => 'user']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+        $card->assignedUsers()->attach($otro->id);
+
+        Livewire::actingAs($user)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertForbidden();
+    }
+
+    /**
+     * Aunque un no-admin ya puede abrir la tarjeta, guardar/mutar sigue
+     * siendo admin-only — la vista solo esconde los controles, el backend
+     * también se re-valida (defensa en profundidad).
+     */
+    public function test_guardar_still_aborts_with_403_for_a_non_admin_viewing_their_own_card(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create(['board_column_id' => $columna->id]);
+        $card->assignedUsers()->attach($user->id);
+
+        Livewire::actingAs($user)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->set('title', 'Intento de edición')
+            ->call('guardar')
+            ->assertForbidden();
+    }
+
+    public function test_guardar_creates_a_new_card_with_labels(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $columna = BoardColumn::factory()->create();
-        $empleado = User::factory()->create();
         $etiqueta = Label::factory()->create();
 
         Livewire::actingAs($admin)
             ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
             ->set('title', 'Preparar propuesta')
-            ->set('selectedUserIds', [$empleado->id])
             ->set('selectedLabelIds', [$etiqueta->id])
             ->call('guardar');
 
         $this->assertDatabaseHas('cards', ['title' => 'Preparar propuesta', 'board_column_id' => $columna->id]);
         $card = Card::where('title', 'Preparar propuesta')->firstOrFail();
-        $this->assertTrue($card->assignedUsers->pluck('id')->contains($empleado->id));
         $this->assertTrue($card->labels->pluck('id')->contains($etiqueta->id));
     }
 
@@ -110,14 +164,19 @@ class TarjetaModalTest extends TestCase
     {
         // Bug: "Añadir tarjeta" desde el tablero de un empleado guardaba la
         // tarjeta sin nadie asignado, así que desaparecía de la vista al
-        // instante (Index::boardColumnas() filtra por assignedUsers).
+        // instante (Index::boardColumnas() filtra por assignedUsers). Sin
+        // campo de "Responsables" en el form (brief: se asigna desde el
+        // perfil de la persona), esto se verifica directo contra la
+        // relación en vez de una propiedad del componente.
         $admin = User::factory()->create(['role' => 'admin']);
         $empleado = User::factory()->create();
         $columna = BoardColumn::factory()->create();
 
-        Livewire::actingAs($admin)
-            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id, 'boardOwnerId' => $empleado->id])
-            ->assertSet('selectedUserIds', [$empleado->id]);
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id, 'boardOwnerId' => $empleado->id]);
+
+        $card = Card::findOrFail($component->get('cardId'));
+        $this->assertTrue($card->assignedUsers->pluck('id')->contains($empleado->id));
     }
 
     public function test_guardar_keeps_a_new_card_assigned_to_the_board_owner_by_default(): void
@@ -135,15 +194,27 @@ class TarjetaModalTest extends TestCase
         $this->assertTrue($card->assignedUsers->pluck('id')->contains($empleado->id));
     }
 
-    public function test_mount_does_not_preselect_anyone_when_editing_an_existing_card(): void
+    public function test_editar_una_tarjeta_existente_no_toca_sus_asignaciones(): void
     {
+        // Sin campo de "Responsables" en el form (brief: "elimina el campo
+        // de responsables... se asigna desde el perfil de la persona"):
+        // editar/guardar una tarjeta ya existente nunca debe alterar quién
+        // tiene asignada esa tarjeta, ni siquiera si `boardOwnerId` llega
+        // distinto (ese parámetro solo aplica al CREAR, ver mount()).
         $admin = User::factory()->create(['role' => 'admin']);
-        $empleado = User::factory()->create();
+        $asignadoOriginal = User::factory()->create();
+        $otroEmpleado = User::factory()->create();
         $card = Card::factory()->create();
+        $card->assignedUsers()->attach($asignadoOriginal->id);
 
         Livewire::actingAs($admin)
-            ->test(TarjetaModal::class, ['cardId' => $card->id, 'boardOwnerId' => $empleado->id])
-            ->assertSet('selectedUserIds', []);
+            ->test(TarjetaModal::class, ['cardId' => $card->id, 'boardOwnerId' => $otroEmpleado->id])
+            ->set('title', 'Título actualizado')
+            ->call('guardar');
+
+        $asignados = $card->fresh()->assignedUsers->pluck('id');
+        $this->assertTrue($asignados->contains($asignadoOriginal->id));
+        $this->assertFalse($asignados->contains($otroEmpleado->id));
     }
 
     public function test_guardar_updates_an_existing_card(): void
@@ -496,5 +567,141 @@ class TarjetaModalTest extends TestCase
             ->progresoTareas();
 
         $this->assertSame(50, $progreso);
+    }
+
+    /**
+     * Brief: "unificar el formulario de crear tarjeta y editar tarjeta...
+     * las mismas opciones disponibles siempre: adjuntar documentos y
+     * agregar tareas" — la tarjeta borrador existe en la base de datos
+     * desde `mount()`, no solo tras `guardar()`.
+     */
+    public function test_mount_creates_the_card_immediately_when_creating(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+
+        $countAntes = Card::count();
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id]);
+
+        $this->assertSame($countAntes + 1, Card::count());
+        $this->assertNotNull($component->get('cardId'));
+        $this->assertSame('', Card::findOrFail($component->get('cardId'))->title);
+    }
+
+    /**
+     * Brief sobre orden libre (App\Livewire\Tablero\Index::moverTarjeta()):
+     * una tarjeta nueva sin arrastrar todavía cae al final de la columna,
+     * no pisa la posición de las que ya existían ahí.
+     */
+    public function test_mount_places_a_new_card_at_the_end_of_the_column(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        Card::factory()->create(['board_column_id' => $columna->id, 'position' => 0]);
+        Card::factory()->create(['board_column_id' => $columna->id, 'position' => 3]);
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id]);
+
+        $this->assertSame(4, Card::findOrFail($component->get('cardId'))->position);
+    }
+
+    public function test_es_nueva_is_true_only_while_creating(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $card = Card::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->assertSet('esNueva', true);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->assertSet('esNueva', false);
+    }
+
+    /**
+     * Prueba directa del brief: adjuntar un documento y agregar una tarea
+     * funcionan de inmediato al crear, sin haber guardado un título todavía.
+     */
+    public function test_attachments_and_tasks_work_before_the_first_real_save(): void
+    {
+        Storage::fake('local');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $file = UploadedFile::fake()->create('brief.pdf', 50);
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->set('nuevoArchivo', $file)
+            ->call('subirArchivo')
+            ->set('nuevaTareaDescripcion', 'Revisar referencias')
+            ->call('agregarTarea');
+
+        $cardId = $component->get('cardId');
+        $this->assertSame(1, CardAttachment::where('card_id', $cardId)->count());
+        $this->assertSame(1, CardTask::where('card_id', $cardId)->count());
+    }
+
+    /**
+     * Brief implícito: cancelar sin haber guardado nunca no debe dejar
+     * rastro — ni la tarjeta borrador, ni sus adjuntos/tareas.
+     */
+    public function test_cerrar_discards_an_unsaved_draft_card_with_its_attachments_and_tasks(): void
+    {
+        Storage::fake('local');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+        $file = UploadedFile::fake()->create('borrador.pdf', 20);
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->set('nuevoArchivo', $file)
+            ->call('subirArchivo')
+            ->set('nuevaTareaDescripcion', 'Tarea suelta')
+            ->call('agregarTarea');
+
+        $cardId = $component->get('cardId');
+        $attachment = CardAttachment::where('card_id', $cardId)->firstOrFail();
+
+        $component->call('cerrar');
+
+        $this->assertDatabaseMissing('cards', ['id' => $cardId]);
+        $this->assertSame(0, CardAttachment::where('card_id', $cardId)->count());
+        $this->assertSame(0, CardTask::where('card_id', $cardId)->count());
+        Storage::disk('local')->assertMissing($attachment->path);
+    }
+
+    public function test_cerrar_keeps_a_card_that_was_already_saved_with_a_real_title(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $card = Card::factory()->create(['title' => 'Tarjeta real']);
+
+        Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['cardId' => $card->id])
+            ->call('cerrar');
+
+        $this->assertDatabaseHas('cards', ['id' => $card->id]);
+    }
+
+    public function test_cerrar_keeps_a_new_card_once_the_title_was_saved(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $columna = BoardColumn::factory()->create();
+
+        $component = Livewire::actingAs($admin)
+            ->test(TarjetaModal::class, ['boardColumnId' => $columna->id])
+            ->set('title', 'Ya tiene título')
+            ->call('guardar');
+
+        $cardId = $component->get('cardId');
+        $component->call('cerrar');
+
+        $this->assertDatabaseHas('cards', ['id' => $cardId, 'title' => 'Ya tiene título']);
     }
 }

@@ -42,6 +42,33 @@ class TableroIndexTest extends TestCase
             ->assertSeeLivewire(Index::class);
     }
 
+    /**
+     * Brief: "debe haber un botón de regreso a los perfiles de tableros de
+     * los usuarios, la única manera de entrar a ellos es desde el sidebar,
+     * cuando esté dentro de un perfil de tableros, debe salir el botón de
+     * regreso a los perfiles" — solo aplica a admin (el selector "Viendo el
+     * tablero de" ya era admin-only, ver `$usuarios` en Index::render()).
+     */
+    public function test_shows_a_back_to_galeria_button_for_an_admin(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $employee = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->get(route('tablero.index', $employee))
+            ->assertSeeText('Volver a tableros')
+            ->assertSeeHtml(route('tablero.galeria'));
+    }
+
+    public function test_does_not_show_a_back_to_galeria_button_for_a_non_admin(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('tablero.index'))
+            ->assertDontSeeText('Volver a tableros');
+    }
+
     public function test_shows_the_board_owners_avatar_when_set(): void
     {
         $user = User::factory()->create(['avatar_path' => 'avatars/foto.jpg']);
@@ -408,6 +435,69 @@ class TableroIndexTest extends TestCase
         $this->assertSame($origen->id, $ajena->fresh()->board_column_id);
     }
 
+    /**
+     * Brief: "las tarjetas no deben seguir un orden [fijo]... si el usuario
+     * desea ponerlas arriba o abajo de otras, debe tener total libertad,
+     * siempre pone debajo la tarjeta" — antes `moverTarjeta()` nunca tocaba
+     * `Card::position`, así que el drop exacto (`evt.newIndex`) se perdía.
+     */
+    public function test_mover_tarjeta_inserts_at_the_exact_dropped_index_in_the_target_column(): void
+    {
+        $user = User::factory()->create();
+        $origen = BoardColumn::factory()->create();
+        $destino = BoardColumn::factory()->create();
+
+        $existenteA = Card::factory()->create(['board_column_id' => $destino->id, 'position' => 0]);
+        $existenteB = Card::factory()->create(['board_column_id' => $destino->id, 'position' => 1]);
+
+        $card = Card::factory()->create(['board_column_id' => $origen->id]);
+        $card->assignedUsers()->attach($user->id);
+
+        // Soltada justo ENTRE $existenteA y $existenteB (índice 1), no al final.
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('moverTarjeta', $card->id, $destino->id, 1);
+
+        $ordenFinal = Card::where('board_column_id', $destino->id)->orderBy('position')->pluck('id')->all();
+        $this->assertSame([$existenteA->id, $card->id, $existenteB->id], $ordenFinal);
+    }
+
+    public function test_mover_tarjeta_reorders_cards_within_the_same_column(): void
+    {
+        $user = User::factory()->create();
+        $columna = BoardColumn::factory()->create();
+
+        $primera = Card::factory()->create(['board_column_id' => $columna->id, 'position' => 0]);
+        $segunda = Card::factory()->create(['board_column_id' => $columna->id, 'position' => 1]);
+        $card = Card::factory()->create(['board_column_id' => $columna->id, 'position' => 2]);
+        $card->assignedUsers()->attach($user->id);
+
+        // La tercera tarjeta se arrastra al principio de la misma columna.
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('moverTarjeta', $card->id, $columna->id, 0);
+
+        $ordenFinal = Card::where('board_column_id', $columna->id)->orderBy('position')->pluck('id')->all();
+        $this->assertSame([$card->id, $primera->id, $segunda->id], $ordenFinal);
+    }
+
+    public function test_mover_tarjeta_clamps_an_out_of_range_index_to_the_end(): void
+    {
+        $user = User::factory()->create();
+        $columna = BoardColumn::factory()->create();
+
+        $existente = Card::factory()->create(['board_column_id' => $columna->id, 'position' => 0]);
+        $card = Card::factory()->create(['board_column_id' => $columna->id, 'position' => 1]);
+        $existente->assignedUsers()->attach($user->id);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('moverTarjeta', $existente->id, $columna->id, 999);
+
+        $ordenFinal = Card::where('board_column_id', $columna->id)->orderBy('position')->pluck('id')->all();
+        $this->assertSame([$card->id, $existente->id], $ordenFinal);
+    }
+
     public function test_crear_tarjeta_opens_the_card_modal_for_an_admin(): void
     {
         $admin = User::factory()->admin()->create();
@@ -431,7 +521,32 @@ class TableroIndexTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_editar_tarjeta_aborts_with_403_for_a_non_admin(): void
+    /**
+     * Brief: "el empleado no puede revisar el detalle de las tarjetas...
+     * es importante que lo pueda ver" — un no-admin SÍ puede abrir el
+     * detalle (solo lectura) de una tarjeta que tiene asignada en SU propio
+     * tablero. `App\Livewire\Tablero\TarjetaModal` decide el modo
+     * lectura/edición vía `$puedeEditar`.
+     */
+    public function test_editar_tarjeta_opens_the_card_modal_for_a_non_admin_viewing_their_own_card(): void
+    {
+        $user = User::factory()->create();
+        $card = Card::factory()->create();
+        $card->assignedUsers()->attach($user->id);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('editarTarjeta', $card->id)
+            ->assertSet('showCardModal', true)
+            ->assertSet('editingCardId', $card->id);
+    }
+
+    /**
+     * Sin importar el rol, un no-admin no puede abrir una tarjeta que NO
+     * tiene asignada (ni siquiera en modo lectura) — mismo criterio de
+     * "solo tus propias tarjetas" que `moverTarjeta()`/`archivarTarjeta()`.
+     */
+    public function test_editar_tarjeta_aborts_with_403_for_a_non_admin_viewing_a_card_not_assigned_to_them(): void
     {
         $user = User::factory()->create();
         $card = Card::factory()->create();

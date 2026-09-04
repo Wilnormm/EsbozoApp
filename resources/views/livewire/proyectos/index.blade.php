@@ -58,46 +58,12 @@
         </div>
     @endif
 
-    {{--
-        Proyectos por estado (5 tarjetas, admin-only, ancho completo): antes
-        era una dona de Chart.js (brief: "reemplaza la gráfica por 5 columnas
-        o 5 tarjetas que muestren los proyectos listados... en el ancho
-        completo de la sección") — ver
-        App\Livewire\Proyectos\Index::proyectosAgrupadosPorEstado(). El
-        tablero macro admin (Proyectos\TableroAdmin) sigue usando la dona de
-        conteos, que no cambió.
-    --}}
-    @if (auth()->user()->role === 'admin')
-        <div>
-            <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-3">Proyectos por estado</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                @foreach ($proyectosAgrupadosPorEstado as $estado => $proyectosDelEstado)
-                    @php $meta = \App\Models\Project::statusMeta()[$estado]; @endphp
-                    <div class="bg-white rounded-2xl shadow-sm border-t-4 {{ $meta['border'] }} dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10 p-4 flex flex-col">
-                        <div class="flex items-center justify-between mb-3">
-                            <div class="flex items-center gap-2">
-                                <span class="h-2.5 w-2.5 rounded-full {{ $meta['dot'] }}"></span>
-                                <h3 class="text-sm font-bold {{ $meta['header'] }}">{{ $estado }}</h3>
-                            </div>
-                            <span class="rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $proyectosDelEstado->count() }}</span>
-                        </div>
-
-                        <div class="space-y-1 max-h-64 overflow-y-auto">
-                            @forelse ($proyectosDelEstado as $proyecto)
-                                <a href="{{ route('proyectos.show', $proyecto) }}" wire:key="estado-{{ $estado }}-proyecto-{{ $proyecto->id }}" class="block rounded-xl px-2.5 py-2 hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                                    <p class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{{ $proyecto->name }}</p>
-                                    <p class="text-xs text-gray-400 dark:text-gray-500 truncate">{{ $proyecto->client->name }} &middot; {{ $proyecto->due_date->format('d M Y') }}</p>
-                                </a>
-                            @empty
-                                <p class="px-2.5 py-6 text-center text-xs text-gray-400">Sin proyectos aquí.</p>
-                            @endforelse
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    @endif
-
+    {{-- Una sola tabla combinando Proyectos (App\Models\Project) y Tarjetas
+         (App\Models\Card, creadas desde "Mi tablero") — brief: "los proyectos
+         no son lo mismo que la tarjeta, pero al crear una tarjeta esto es lo
+         que debe visualizarse en la sección de proyectos". Los filtros de
+         abajo aplican a ambas fuentes por igual, ver
+         App\Livewire\Proyectos\Index::render(). --}}
     <div class="bg-white rounded-2xl shadow-sm p-6 space-y-6 dark:bg-gray-800 dark:shadow-none dark:ring-1 dark:ring-white/10">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -151,7 +117,7 @@
             <table class="min-w-full text-sm">
                 <thead>
                     <tr class="text-left text-xs font-semibold uppercase tracking-wide text-gray-400 border-b border-gray-100 dark:text-gray-500 dark:border-gray-700">
-                        <th class="px-6 py-3">Proyecto</th>
+                        <th class="px-6 py-3">Nombre</th>
                         <th class="px-6 py-3">Cliente</th>
                         <th class="px-6 py-3">Responsables</th>
                         <th class="px-6 py-3">Progreso</th>
@@ -161,50 +127,61 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
-                    @forelse ($projects as $project)
-                        <tr wire:key="project-row-{{ $project->id }}">
-                            <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">{{ $project->name }}</td>
-                            <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ $project->client->name }}</td>
+                    @forelse ($projects as $item)
+                        <tr wire:key="{{ $item->tipo }}-row-{{ $item->id }}">
+                            <td class="px-6 py-4 font-semibold text-gray-900 dark:text-gray-100">
+                                {{ $item->titulo }}
+                                @if ($item->tipo === 'card')
+                                    <span class="ml-1.5 inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500" title="Tarjeta creada desde Mi tablero">Tarjeta</span>
+                                @endif
+                            </td>
+                            <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ $item->cliente?->name ?? '—' }}</td>
                             <td class="px-6 py-4 text-gray-500 dark:text-gray-400">
-                                @if ($project->assignedUsers->isEmpty())
+                                @if ($item->responsables->isEmpty())
                                     <span class="text-xs italic text-gray-400">Sin asignar</span>
                                 @else
-                                    {{ $project->assignedUsers->take(2)->pluck('name')->join(', ') }}
-                                    @if ($project->assignedUsers->count() > 2)
-                                        <span class="text-xs text-gray-400">+{{ $project->assignedUsers->count() - 2 }}</span>
+                                    {{ $item->responsables->take(2)->pluck('name')->join(', ') }}
+                                    @if ($item->responsables->count() > 2)
+                                        <span class="text-xs text-gray-400">+{{ $item->responsables->count() - 2 }}</span>
                                     @endif
                                 @endif
                             </td>
                             <td class="px-6 py-4">
                                 <div class="flex items-center gap-2">
                                     <div class="h-1.5 w-24 rounded-full bg-gray-100 dark:bg-gray-700">
-                                        <div class="h-1.5 rounded-full bg-primary-500" style="width: {{ $project->progress }}%"></div>
+                                        <div class="h-1.5 rounded-full bg-primary-500" style="width: {{ $item->progreso }}%"></div>
                                     </div>
-                                    <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $project->progress }}%</span>
+                                    <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $item->progreso }}%</span>
                                 </div>
                             </td>
-                            <td class="px-6 py-4"><x-badge :status="$project->status" /></td>
-                            <td class="px-6 py-4 font-semibold {{ $project->status === 'Atrasado' ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100' }}">
-                                {{ $project->due_date->format('d M Y') }}
+                            <td class="px-6 py-4"><x-badge :status="$item->estado" /></td>
+                            <td class="px-6 py-4 font-semibold {{ $item->estado === 'Atrasado' ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100' }}">
+                                {{ $item->fecha?->format('d M Y') ?? '—' }}
                             </td>
                             <td class="px-6 py-4">
                                 <div class="flex items-center justify-end gap-1">
-                                    <a href="{{ route('proyectos.show', $project) }}" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-700/50 dark:hover:text-gray-200" aria-label="Ver ficha de proyecto">
-                                        <x-icon name="chart" class="h-4 w-4" />
-                                    </a>
-                                    <button type="button" wire:click="editar({{ $project->id }})" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-700/50 dark:hover:text-gray-200" aria-label="Editar proyecto">
-                                        <x-icon name="pencil" class="h-4 w-4" />
-                                    </button>
-                                    <button type="button" wire:click="confirmarEliminar({{ $project->id }})" class="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-400" aria-label="Eliminar proyecto">
-                                        <x-icon name="trash" class="h-4 w-4" />
-                                    </button>
+                                    @if ($item->tipo === 'project')
+                                        <a href="{{ route('proyectos.show', $item->modelo) }}" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-700/50 dark:hover:text-gray-200" aria-label="Ver ficha de proyecto">
+                                            <x-icon name="chart" class="h-4 w-4" />
+                                        </a>
+                                        <button type="button" wire:click="editar({{ $item->id }})" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-700/50 dark:hover:text-gray-200" aria-label="Editar proyecto">
+                                            <x-icon name="pencil" class="h-4 w-4" />
+                                        </button>
+                                        <button type="button" wire:click="confirmarEliminar({{ $item->id }})" class="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-400" aria-label="Eliminar proyecto">
+                                            <x-icon name="trash" class="h-4 w-4" />
+                                        </button>
+                                    @else
+                                        <a href="{{ route('tablero.index', ['user' => $item->responsables->first()?->id]) }}" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-700/50 dark:hover:text-gray-200" aria-label="Ver en Mi tablero">
+                                            <x-icon name="compass" class="h-4 w-4" />
+                                        </a>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                                No se encontraron proyectos con estos filtros.
+                            <td colspan="7" class="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                                No se encontraron proyectos ni tarjetas con estos filtros.
                             </td>
                         </tr>
                     @endforelse
@@ -219,7 +196,7 @@
                 $window = collect(range(max(1, $current - 2), min($last, $current + 2)));
             @endphp
             <div class="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
-                <p class="text-sm text-gray-500 dark:text-gray-400">Mostrando {{ $projects->count() }} de {{ $projects->total() }} proyectos</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Mostrando {{ $projects->count() }} de {{ $projects->total() }} resultados</p>
 
                 <div class="flex items-center gap-1">
                     <button

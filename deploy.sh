@@ -31,10 +31,12 @@ rsync -avz --delete \
   --exclude 'node_modules' \
   --exclude '.env' \
   --exclude '.git' \
+  --exclude '.claude' \
   --exclude 'vendor' \
   --exclude 'bootstrap/cache/*.php' \
   --exclude 'storage/logs/*.log' \
   --exclude 'storage/app/public/*' \
+  --exclude 'storage/app/private/*' \
   --exclude 'storage/framework/cache/data/*' \
   --exclude 'storage/framework/sessions/*' \
   --exclude 'storage/framework/views/*' \

@@ -18,6 +18,26 @@ class ClientesIndexTest extends TestCase
         $this->get(route('clientes.index'))->assertRedirect(route('login'));
     }
 
+    /**
+     * Brief: "los empleados con rol de usuario no deben tener acceso a la
+     * pantalla de clientes de ninguna manera. Solo debe ser visible para el
+     * administrador" — mismo criterio que /contratos (middleware 'admin' en
+     * routes/web.php, 403 real en vez de redirect silencioso).
+     */
+    public function test_non_admin_gets_a_real_403(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($user)->get(route('clientes.index'))->assertForbidden();
+    }
+
+    public function test_admin_can_access_clientes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get(route('clientes.index'))->assertOk();
+    }
+
     public function test_lists_all_clients_by_default(): void
     {
         $user = User::factory()->create();
@@ -66,16 +86,20 @@ class ClientesIndexTest extends TestCase
 
     public function test_dashboard_vip_query_param_preselects_the_vip_filter(): void
     {
-        $user = User::factory()->create();
+        // La petición HTTP real pasa por el middleware 'admin' de la ruta
+        // (ver test_non_admin_gets_a_real_403), así que necesita un admin —
+        // el resto del test (Livewire::test directo) no pasa por rutas y le
+        // es indiferente el rol.
+        $admin = User::factory()->create(['role' => 'admin']);
         $vip = Client::factory()->vip()->create();
         Client::factory()->create(['is_vip' => false]);
 
-        $this->actingAs($user)
+        $this->actingAs($admin)
             ->get(route('clientes.index', ['filtro' => 'vip']))
             ->assertOk()
             ->assertSeeLivewire(Index::class);
 
-        Livewire::actingAs($user)
+        Livewire::actingAs($admin)
             ->test(Index::class, ['filtro' => 'vip'])
             ->assertSet('filtro', 'vip')
             ->assertViewHas('clients', fn ($clients) => $clients->pluck('id')->all() === [$vip->id]);

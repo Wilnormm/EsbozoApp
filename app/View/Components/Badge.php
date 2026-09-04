@@ -76,6 +76,13 @@ class Badge extends Component
         // Recurrencia de "Ingresos mensuales fijos" (RecurringIncome::recurrence).
         'mensual' => ['label' => 'Mensual', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
         'variable' => ['label' => 'Variable', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
+
+        // Créditos/Deudas (App\Models\Debt::type y estado derivado de
+        // Debt::estaSaldada() — ver App\Livewire\Creditos\Index).
+        'deuda' => ['label' => 'Deuda', 'classes' => 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300'],
+        'credito' => ['label' => 'Crédito', 'classes' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
+        'activa' => ['label' => 'Activa', 'classes' => 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'],
+        'saldada' => ['label' => 'Saldada', 'classes' => 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'],
     ];
 
     public string $label;
