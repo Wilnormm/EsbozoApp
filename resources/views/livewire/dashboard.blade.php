@@ -4,7 +4,7 @@
     App\Livewire\Dashboard, que reenvía automáticamente los <x-slot> de este
     mismo archivo (title/subtitle/search/actions) hacia ese layout.
 --}}
-<x-slot name="title">Escritorio</x-slot>
+<x-slot name="title">Vista General</x-slot>
     <x-slot name="subtitle">Bienvenido de nuevo, vamos a diseñar algo increíble hoy.</x-slot>
 
     <x-slot name="search">
